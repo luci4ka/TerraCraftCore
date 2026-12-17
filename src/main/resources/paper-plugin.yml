@@ -1,17 +1,13 @@
 name: TerraCraftCore
 version: '${version}'
 main: ru.terracraft.core.TerraCorePlugin
-api-version: '1.21'
+api-version: '26.2'
 authors: [ luci ]
 description: Admin utilities for TerraCraft
-folia-supported: false
+folia-supported: true
 
 dependencies:
   server:
-    CommandAPI:
-      load: BEFORE
-      required: true
-      join-classpath: true
     PlaceholderAPI:
       load: BEFORE
       required: false
@@ -20,3 +16,268 @@ dependencies:
       load: BEFORE
       required: true
       join-classpath: true
+
+permissions:
+  terracraft.core.use:
+    description: "/terracore — базовый доступ к команде ядра"
+    default: op
+  terracraft.core.reload:
+    description: "/terracore reload — перезагрузка конфига и языков"
+    default: op
+  terracraft.core.info:
+    description: "/terracore info — информация о плагине"
+    default: op
+  terracraft.core.lang:
+    description: "/terracore lang — статистика локалей"
+    default: op
+
+  # ---- player state commands (self + .others) ----
+  terracraft.core.god:
+    description: "/god — режим бессмертия (себе)"
+    default: op
+  terracraft.core.god.others:
+    description: "/god <игрок> — режим бессмертия другому"
+    default: op
+  terracraft.core.fly:
+    description: "/fly — полёт (себе)"
+    default: op
+  terracraft.core.fly.others:
+    description: "/fly <игрок> — полёт другому"
+    default: op
+  terracraft.core.vanish:
+    description: "/vanish — скрыться с сервера"
+    default: op
+  terracraft.core.vanish.others:
+    description: "/vanish <игрок> — скрыть другого игрока"
+    default: op
+  terracraft.core.vanish.see:
+    description: "Видеть vanished-игроков"
+    default: op
+  terracraft.core.afk:
+    description: "/afk — переключить AFK"
+    default: op
+  terracraft.core.afk.others:
+    description: "/afk <игрок> — переключить AFK другому"
+    default: op
+  terracraft.core.afk.bypass:
+    description: "Не помечаться AFK автоматически"
+    default: op
+  terracraft.core.heal:
+    description: "/heal — лечение (себе)"
+    default: op
+  terracraft.core.heal.others:
+    description: "/heal <игрок> — лечение другому"
+    default: op
+  terracraft.core.feed:
+    description: "/feed — насыщение (себе)"
+    default: op
+  terracraft.core.feed.others:
+    description: "/feed <игрок> — насыщение другому"
+    default: op
+  terracraft.core.speed:
+    description: "/speed — скорость передвижения (себе)"
+    default: op
+  terracraft.core.speed.others:
+    description: "/speed <игрок> — скорость другому"
+    default: op
+  terracraft.core.gamemode:
+    description: "/gamemode — смена режима игры (себе)"
+    default: op
+  terracraft.core.gamemode.others:
+    description: "/gamemode <режим> <игрок> — смена режима другому"
+    default: op
+
+  # ---- items ----
+  terracraft.core.repair:
+    description: "/repair — починить предмет в руке"
+    default: op
+  terracraft.core.repair.all:
+    description: "/repair all — починить всё в инвентаре"
+    default: op
+  terracraft.core.enchant:
+    description: "/enchant — зачаровать предмет в руке"
+    default: op
+  terracraft.core.enchant.unsafe:
+    description: "/enchant — обход ванильных ограничений зачарования"
+    default: op
+  terracraft.core.give:
+    description: "/give — выдать предмет"
+    default: op
+  terracraft.core.hat:
+    description: "/hat — надеть предмет на голову (себе)"
+    default: op
+  terracraft.core.hat.others:
+    description: "/hat <игрок> — надеть предмет другому"
+    default: op
+  terracraft.core.more:
+    description: "/more — дополнить стопку в руке"
+    default: op
+  terracraft.core.skull:
+    description: "/skull — получить голову игрока (себе)"
+    default: op
+  terracraft.core.skull.others:
+    description: "/skull <игрок> — получить голову другого игрока"
+    default: op
+  terracraft.core.tree:
+    description: "/tree — вырастить дерево"
+    default: op
+  terracraft.core.itemname:
+    description: "/itemname — переименовать предмет в руке"
+    default: op
+  terracraft.core.itemlore:
+    description: "/itemlore — изменить описание предмета"
+    default: op
+  terracraft.core.clear:
+    description: "/clear — очистить инвентарь (себе)"
+    default: op
+  terracraft.core.clear.others:
+    description: "/clear <игрок> — очистить инвентарь другому"
+    default: op
+
+  # ---- world / workstations ----
+  terracraft.core.spawnmob:
+    description: "/spawnmob — заспавнить моба"
+    default: op
+  terracraft.core.enderchest:
+    description: "/enderchest — открыть эндер-сундук (себе)"
+    default: op
+  terracraft.core.enderchest.others:
+    description: "/enderchest <игрок> — открыть эндер-сундук другому"
+    default: op
+  terracraft.core.workbench:
+    description: "/workbench — верстак"
+    default: op
+  terracraft.core.anvil:
+    description: "/anvil — наковальня"
+    default: op
+  terracraft.core.loom:
+    description: "/loom — ткацкий станок"
+    default: op
+  terracraft.core.grindstone:
+    description: "/grindstone — точильный камень"
+    default: op
+  terracraft.core.stonecutter:
+    description: "/stonecutter — камнерез"
+    default: op
+  terracraft.core.smithingtable:
+    description: "/smithingtable — кузнечный стол"
+    default: op
+
+  # ---- world time / weather ----
+  terracraft.core.time:
+    description: "/time — управление временем"
+    default: op
+  terracraft.core.time.all:
+    description: "/time ... all — время во всех мирах"
+    default: op
+  terracraft.core.time.freeze:
+    description: "/time freeze — остановка времени"
+    default: op
+  terracraft.core.time.smooth:
+    description: "/time ... smooth — плавная смена времени"
+    default: op
+  terracraft.core.weather:
+    description: "/weather — управление погодой"
+    default: op
+  terracraft.core.weather.all:
+    description: "/weather ... all — погода во всех мирах"
+    default: op
+  terracraft.core.weather.lock:
+    description: "/weather lock — фиксация погоды"
+    default: op
+  terracraft.core.ptime:
+    description: "/ptime — личное время (себе)"
+    default: op
+  terracraft.core.ptime.others:
+    description: "/ptime <игрок> — личное время другому"
+    default: op
+  terracraft.core.pweather:
+    description: "/pweather — личная погода (себе)"
+    default: op
+  terracraft.core.pweather.others:
+    description: "/pweather <игрок> — личная погода другому"
+    default: op
+
+  # ---- movement / actions ----
+  terracraft.core.top:
+    description: "/top — телепорт наверх"
+    default: op
+  terracraft.core.jump:
+    description: "/jump — прыжок с усилением"
+    default: op
+  terracraft.core.ext:
+    description: "/ext — затушить/поджечь себя"
+    default: op
+  terracraft.core.ext.others:
+    description: "/ext <игрок> — затушить/поджечь другого"
+    default: op
+  terracraft.core.suicide:
+    description: "/suicide — покончить с собой"
+    default: op
+  terracraft.core.burn:
+    description: "/burn — поджечь игрока"
+    default: op
+  terracraft.core.burn.others:
+    description: "/burn <игрок> — поджечь другого"
+    default: op
+  terracraft.core.ice:
+    description: "/ice — заморозить игрока"
+    default: op
+  terracraft.core.ice.others:
+    description: "/ice <игрок> — заморозить другого"
+    default: op
+
+  # ---- info ----
+  terracraft.core.gc:
+    description: "/gc — TPS, память, чанки, сущности"
+    default: op
+  terracraft.core.getpos:
+    description: "/getpos — координаты (себе)"
+    default: op
+  terracraft.core.getpos.others:
+    description: "/getpos <игрок> — координаты другого"
+    default: op
+  terracraft.core.depth:
+    description: "/depth — глубина/высота"
+    default: op
+  terracraft.core.compass:
+    description: "/compass — компас в BossBar"
+    default: op
+  terracraft.core.whois:
+    description: "/whois — информация об игроке"
+    default: op
+  terracraft.core.whois.others:
+    description: "/whois <игрок> — информация об офлайн-игроке"
+    default: op
+  terracraft.core.near:
+    description: "/near — ближайшие игроки"
+    default: op
+  terracraft.core.seen:
+    description: "/seen — последний вход (себе)"
+    default: op
+  terracraft.core.seen.others:
+    description: "/seen <игрок> — последний вход другого"
+    default: op
+  terracraft.core.list:
+    description: "/list — список игроков"
+    default: op
+  terracraft.core.ping:
+    description: "/ping — задержка (себе)"
+    default: op
+  terracraft.core.ping.others:
+    description: "/ping <игрок> — задержка другого"
+    default: op
+
+  # ---- mail / api ----
+  terracraft.core.mail:
+    description: "/mail — внутренняя почта"
+    default: op
+  terracraft.core.mail.others:
+    description: "/mail send <игрок> — письмо другому игроку"
+    default: op
+  terracraft.core.mail.clear:
+    description: "/mail clear — очистить прочитанные письма"
+    default: op
+  terracraft.core.api.sensitive:
+    description: "Доступ к TerraCoreAdminAPI (IP, координаты, время входа)"
+    default: op

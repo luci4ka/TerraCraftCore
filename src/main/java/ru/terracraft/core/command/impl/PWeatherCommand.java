@@ -1,7 +1,5 @@
 package ru.terracraft.core.command.impl;
 
-import dev.jorel.commandapi.CommandAPICommand;
-import dev.jorel.commandapi.arguments.MultiLiteralArgument;
 import org.bukkit.Bukkit;
 import org.bukkit.Sound;
 import org.bukkit.WeatherType;
@@ -12,8 +10,11 @@ import org.jetbrains.annotations.Nullable;
 import ru.terracraft.core.TerraCorePlugin;
 import ru.terracraft.core.command.util.Args;
 import ru.terracraft.core.lang.LangKey;
+import ru.terracraft.core.util.Tasks;
 
 import java.util.Locale;
+import ru.terracraft.core.command.core.Cmd;
+import ru.terracraft.core.command.core.Arg;
 
 public class PWeatherCommand {
 
@@ -31,18 +32,18 @@ public class PWeatherCommand {
     }
 
     public void register() {
-        new CommandAPICommand("pweather")
-                .withPermission(PERM)
-                .withArguments(new MultiLiteralArgument("preset", PRESETS))
+        new Cmd("pweather")
+                .permission(PERM)
+                .arguments(Arg.literals("preset", PRESETS))
                 .executesPlayer((player, args) -> {
                     apply(player, player, (String) args.get("preset"));
                 })
                 .register();
 
-        new CommandAPICommand("pweather")
-                .withPermission(PERM_OTHERS)
-                .withArguments(new MultiLiteralArgument("preset", PRESETS))
-                .withArguments(Args.playerArg("target"))
+        new Cmd("pweather")
+                .permission(PERM_OTHERS)
+                .arguments(Arg.literals("preset", PRESETS))
+                .arguments(Args.playerArg("target"))
                 .executes((sender, args) -> {
                     String name = (String) args.get("target");
                     Player target = Bukkit.getPlayerExact(name);
@@ -57,6 +58,12 @@ public class PWeatherCommand {
 
     private void apply(@NotNull CommandSender sender,
                        @NotNull Player target, @NotNull String preset) {
+        // На Folia — в региональном потоке target; на Paper — сразу
+        Tasks.forPlayer(plugin, target, () -> applyNow(sender, target, preset));
+    }
+
+    private void applyNow(@NotNull CommandSender sender,
+                          @NotNull Player target, @NotNull String preset) {
         String key = preset.toLowerCase(Locale.ROOT);
 
         if (key.equals("reset")) {
@@ -75,10 +82,10 @@ public class PWeatherCommand {
             target.setPlayerWeather(type);
 
             LangKey nameKey = presetToNameKey(key);
-            String localized = nameKey == null
-                    ? key
-                    : plugin.lang().raw(target.locale(), nameKey);
-            if (localized == null) localized = key;
+            Object localized = key;
+            if (nameKey != null && plugin.lang().raw(target.locale(), nameKey) != null) {
+                localized = plugin.lang().component(target.locale(), nameKey);
+            }
 
             plugin.msg().send(sender, LangKey.PWEATHER_SET, "value", localized);
         }

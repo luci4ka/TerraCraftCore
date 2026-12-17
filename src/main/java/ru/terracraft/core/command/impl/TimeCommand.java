@@ -1,32 +1,23 @@
 package ru.terracraft.core.command.impl;
 
-import dev.jorel.commandapi.CommandAPICommand;
-import dev.jorel.commandapi.arguments.Argument;
-import dev.jorel.commandapi.arguments.ArgumentSuggestions;
-import dev.jorel.commandapi.arguments.IntegerArgument;
-import dev.jorel.commandapi.arguments.LiteralArgument;
-import dev.jorel.commandapi.arguments.MultiLiteralArgument;
-import dev.jorel.commandapi.arguments.StringArgument;
-import dev.jorel.commandapi.executors.CommandArguments;
 import org.bukkit.GameRules;
 import org.bukkit.Sound;
 import org.bukkit.World;
 import org.bukkit.command.CommandSender;
+import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
 import org.bukkit.entity.Player;
-import org.bukkit.scheduler.BukkitRunnable;
-import org.bukkit.scheduler.BukkitTask;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import ru.terracraft.core.TerraCorePlugin;
 import ru.terracraft.core.command.util.Args;
 import ru.terracraft.core.command.util.WorldResolver;
 import ru.terracraft.core.lang.LangKey;
+import ru.terracraft.core.util.Tasks;
+import ru.terracraft.core.command.core.Arg;
+import ru.terracraft.core.command.core.Cmd;
+import ru.terracraft.core.command.core.CmdArgs;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Locale;
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
+import module java.base;
 
 public class TimeCommand {
 
@@ -43,7 +34,7 @@ public class TimeCommand {
     };
 
     private final TerraCorePlugin plugin;
-    private final Map<World, BukkitTask> smoothTasks = new ConcurrentHashMap<>();
+    private final Map<World, ScheduledTask> smoothTasks = new ConcurrentHashMap<>();
 
     public TimeCommand(@NotNull TerraCorePlugin plugin) {
         this.plugin = plugin;
@@ -51,11 +42,11 @@ public class TimeCommand {
 
     public void register() {
         // /time <preset> [instant] [world|all]
-        new CommandAPICommand("time")
-                .withPermission(PERM)
-                .withArguments(new MultiLiteralArgument("preset", PRESETS))
-                .withOptionalArguments(new LiteralArgument("instant"))
-                .withOptionalArguments(Args.worldArg("world"))
+        new Cmd("time")
+                .permission(PERM)
+                .arguments(Arg.literals("preset", PRESETS))
+                .optional(Arg.literal("instant"))
+                .optional(Args.worldArg("world"))
                 .executes((sender, args) -> {
                     String preset = (String) args.get("preset");
                     Long ticks = presetToTicks(preset);
@@ -69,12 +60,12 @@ public class TimeCommand {
                 .register();
 
         // /time set <preset|ticks> [instant] [world]
-        new CommandAPICommand("time")
-                .withPermission(PERM)
-                .withArguments(new LiteralArgument("set"))
-                .withArguments(valueArgument())
-                .withOptionalArguments(new LiteralArgument("instant"))
-                .withOptionalArguments(Args.worldArg("world"))
+        new Cmd("time")
+                .permission(PERM)
+                .arguments(Arg.literal("set"))
+                .arguments(valueArgument())
+                .optional(Arg.literal("instant"))
+                .optional(Args.worldArg("world"))
                 .executes((sender, args) -> {
                     String raw = (String) args.get("value");
                     Long ticks = parseTimeValue(raw);
@@ -88,13 +79,13 @@ public class TimeCommand {
                 .register();
 
         // /time smooth <preset|ticks> [seconds] [world]
-        new CommandAPICommand("time")
-                .withPermission(PERM_SMOOTH)
-                .withArguments(new LiteralArgument("smooth"))
-                .withArguments(valueArgument())
-                .withOptionalArguments(new IntegerArgument("seconds", 1,
+        new Cmd("time")
+                .permission(PERM_SMOOTH)
+                .arguments(Arg.literal("smooth"))
+                .arguments(valueArgument())
+                .optional(Arg.integer("seconds", 1,
                         plugin.config().get().time().maxSmoothSeconds()))
-                .withOptionalArguments(Args.worldArg("world"))
+                .optional(Args.worldArg("world"))
                 .executes((sender, args) -> {
                     String raw = (String) args.get("value");
                     Long ticks = parseTimeValue(raw);
@@ -109,11 +100,11 @@ public class TimeCommand {
                 .register();
 
         // /time add <ticks> [world]
-        new CommandAPICommand("time")
-                .withPermission(PERM)
-                .withArguments(new LiteralArgument("add"))
-                .withArguments(new IntegerArgument("ticks", -MAX_TICKS, MAX_TICKS))
-                .withOptionalArguments(Args.worldArg("world"))
+        new Cmd("time")
+                .permission(PERM)
+                .arguments(Arg.literal("add"))
+                .arguments(Arg.integer("ticks", -MAX_TICKS, MAX_TICKS))
+                .optional(Args.worldArg("world"))
                 .executes((sender, args) -> {
                     int ticks = (int) args.get("ticks");
                     String worldArg = worldArg(args);
@@ -129,21 +120,24 @@ public class TimeCommand {
                                 "value", worldArg == null ? "world" : worldArg);
                         return;
                     }
-                    for (World w : worlds) {
-                        cancelSmoothTime(w);
-                        w.setTime(w.getTime() + ticks);
-                    }
+                    final List<World> targets = worlds;
+                    Tasks.sync(plugin, () -> {
+                        for (World w : targets) {
+                            cancelSmoothTime(w);
+                            w.setTime(w.getTime() + ticks);
+                        }
+                    });
                     plugin.msg().send(sender, LangKey.TIME_ADDED, "value", ticks);
                     plugin.msg().sound(sender, Sound.BLOCK_NOTE_BLOCK_PLING, 0.5f, 1.5f);
                 })
                 .register();
 
         // /time freeze <on|off> [world]
-        new CommandAPICommand("time")
-                .withPermission(PERM_FREEZE)
-                .withArguments(new LiteralArgument("freeze"))
-                .withArguments(new MultiLiteralArgument("state", "on", "off"))
-                .withOptionalArguments(Args.worldArg("world"))
+        new Cmd("time")
+                .permission(PERM_FREEZE)
+                .arguments(Arg.literal("freeze"))
+                .arguments(Arg.literals("state", "on", "off"))
+                .optional(Args.worldArg("world"))
                 .executes((sender, args) -> {
                     String state = (String) args.get("state");
                     String worldArg = worldArg(args);
@@ -160,9 +154,12 @@ public class TimeCommand {
                                 "value", worldArg == null ? "world" : worldArg);
                         return;
                     }
-                    for (World w : worlds) {
-                        w.setGameRule(GameRules.ADVANCE_TIME, !freeze);
-                    }
+                    final List<World> targets = worlds;
+                    Tasks.sync(plugin, () -> {
+                        for (World w : targets) {
+                            w.setGameRule(GameRules.ADVANCE_TIME, !freeze);
+                        }
+                    });
 
                     plugin.msg().send(sender,
                             freeze ? LangKey.TIME_FROZEN : LangKey.TIME_UNFROZEN);
@@ -173,19 +170,17 @@ public class TimeCommand {
 
     // ============ Аргумент value (пресеты) ============
 
-    private @NotNull Argument<String> valueArgument() {
-        return new StringArgument("value")
-                .replaceSuggestions(ArgumentSuggestions.strings(info -> {
-                    List<String> list = new ArrayList<>();
-                    String current = info.currentInput().toLowerCase(Locale.ROOT);
-                    for (String preset : PRESETS) {
-                        if (preset.startsWith(current)) list.add(preset);
-                    }
-                    return list.toArray(new String[0]);
-                }));
+    private @NotNull Arg<String> valueArgument() {
+        return Arg.word("value").suggests((ctx, builder) -> {
+            String current = builder.getRemainingLowerCase();
+            for (String preset : PRESETS) {
+                if (preset.startsWith(current)) builder.suggest(preset);
+            }
+            return builder.buildFuture();
+        });
     }
 
-    private @Nullable String worldArg(@NotNull CommandArguments args) {
+    private @Nullable String worldArg(@NotNull CmdArgs args) {
         String raw = (String) args.get("world");
         return (raw == null || raw.isBlank()) ? null : raw;
     }
@@ -248,20 +243,25 @@ public class TimeCommand {
             return;
         }
 
-        for (World w : worlds) {
-            if (smooth) {
-                startSmoothTime(w, ticks, seconds * 20L);
-            } else {
-                cancelSmoothTime(w);
-                w.setTime(ticks);
+        final List<World> targets = worlds;
+        // Мутации миров — на глобальном регионе (Folia) / главном потоке (Paper)
+        Tasks.sync(plugin, () -> {
+            for (World w : targets) {
+                if (smooth) {
+                    startSmoothTime(w, ticks, seconds * 20L);
+                } else {
+                    cancelSmoothTime(w);
+                    w.setTime(ticks);
+                }
             }
-        }
+        });
 
-        String worldName = worldArg;
+        Object worldName = worldArg;
         if (worldName == null) {
             Locale locale = (sender instanceof Player p) ? p.locale() : Locale.US;
-            String cw = plugin.lang().raw(locale, LangKey.CURRENT_WORLD);
-            worldName = cw != null ? cw : "current";
+            worldName = plugin.lang().raw(locale, LangKey.CURRENT_WORLD) != null
+                    ? plugin.lang().component(locale, LangKey.CURRENT_WORLD)
+                    : "current";
         }
 
         plugin.msg().send(sender, LangKey.TIME_SET,
@@ -284,34 +284,39 @@ public class TimeCommand {
         long finalDelta = delta;
         long totalSteps = Math.max(1L, durationTicks);
 
-        BukkitTask task = new BukkitRunnable() {
+        class SmoothStep implements Runnable {
             long step = 0;
+            ScheduledTask task;
 
             @Override
             public void run() {
                 if (step >= totalSteps) {
                     world.setTime(targetTicks);
                     smoothTasks.remove(world);
-                    cancel();
+                    Tasks.cancel(task);
                     return;
                 }
                 step++;
                 long current = startTime + (finalDelta * step / totalSteps);
                 world.setTime(Math.floorMod(current, 24000L));
             }
-        }.runTaskTimer(plugin, 0L, 1L);
+        }
 
-        smoothTasks.put(world, task);
+        SmoothStep step = new SmoothStep();
+        step.task = Tasks.timer(plugin, 1L, 1L, step);
+        if (step.task != null) {
+            smoothTasks.put(world, step.task);
+        }
+    }
+
+    /** Остановить все плавные смены времени (выключается при выключении плагина). */
+    public void shutdown() {
+        for (World world : List.copyOf(smoothTasks.keySet())) {
+            cancelSmoothTime(world);
+        }
     }
 
     private void cancelSmoothTime(@NotNull World world) {
-        BukkitTask task = smoothTasks.remove(world);
-        if (task != null) {
-            try {
-                task.cancel();
-            } catch (IllegalStateException ignored) {
-                // уже отменена
-            }
-        }
+        Tasks.cancel(smoothTasks.remove(world));
     }
 }

@@ -4,8 +4,7 @@ import com.github.ezplugins.updater.UpdateChecker;
 import org.jetbrains.annotations.NotNull;
 import ru.terracraft.core.TerraCorePlugin;
 
-import java.time.Duration;
-import java.util.Optional;
+import module java.base;
 
 /**
  * Проверка обновлений через GitHub Releases.

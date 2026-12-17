@@ -1,10 +1,9 @@
 package ru.terracraft.core.command.impl;
 
-import dev.jorel.commandapi.CommandAPICommand;
-import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
 import ru.terracraft.core.TerraCorePlugin;
 import ru.terracraft.core.lang.LangKey;
+import ru.terracraft.core.command.core.Cmd;
 
 /**
  * /depth — на какой высоте над бедроком находится игрок.
@@ -22,8 +21,8 @@ public class DepthCommand {
     }
 
     public void register() {
-        new CommandAPICommand("depth")
-                .withPermission(PERM)
+        new Cmd("depth")
+                .permission(PERM)
                 .executesPlayer((player, args) -> {
                     int blockY = player.getLocation().getBlockY();
                     int minY = player.getWorld().getMinHeight();

@@ -1,6 +1,5 @@
 package ru.terracraft.core.listener;
 
-import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -10,7 +9,6 @@ import org.jetbrains.annotations.NotNull;
 import ru.terracraft.core.TerraCorePlugin;
 import ru.terracraft.core.command.impl.FlyCommand;
 import ru.terracraft.core.command.impl.GodCommand;
-import ru.terracraft.core.manager.VanishManager;
 
 import java.util.UUID;
 
@@ -56,7 +54,7 @@ public class PlayerQuitListener implements Listener {
         plugin.playerCache().record(player);
 
         // ==== Fly ====
-        if (plugin.fly().isFlying(player)) {
+        if (plugin.fly().isFlying(id)) {
             boolean keepFly = player.hasPermission(FlyCommand.PERM_SELF);
             if (!keepFly) {
                 plugin.fly().disable(player);   // снимает и флаг в БД
@@ -75,19 +73,15 @@ public class PlayerQuitListener implements Listener {
         }
 
         // ==== Vanish — снимаем видимость, но НЕ трогаем БД ====
-        // Игрок выходит из игры «скрытым», при следующем входе restore() вернёт vanish.
+        // Игрок выходит из игры «скрытым», при следующем входе состояние вернётся из БД.
         if (plugin.vanish().isVanished(player)) {
-            player.removeMetadata(VanishManager.VANISH_METADATA, plugin);
-            for (Player online : Bukkit.getOnlinePlayers()) {
-                if (!online.equals(player) && !online.canSee(player)) {
-                    online.showPlayer(plugin, player);
-                }
-            }
+            plugin.vanish().restoreVisibility(player);
             plugin.vanish().clearMemoryOnly(id);   // БД остаётся
         }
 
-        // ==== Подтверждения — сбрасываем ====
+        // ==== Подтверждения и кэш почты — сбрасываем ====
         plugin.confirms().clear(id);
+        plugin.mail().forget(id);
 
         // ==== Кулдауны — чистим только память, БД остаётся ====
         plugin.cooldowns().clearMemoryOnly(id);

@@ -1,32 +1,60 @@
 package ru.terracraft.core.command;
 
+import io.papermc.paper.command.brigadier.Commands;
 import org.bukkit.inventory.MenuType;
 import org.jetbrains.annotations.NotNull;
 import ru.terracraft.core.TerraCorePlugin;
+import ru.terracraft.core.command.core.Cmd;
 import ru.terracraft.core.command.impl.*;
 import ru.terracraft.core.lang.LangKey;
 
+import module java.base;
+
 /**
- * Регистрация всех команд TerraCore через CommandAPI.
+ * Регистрация всех команд TerraCore через нативный Paper Brigadier
+ * ({@code LifecycleEvents.COMMANDS} → {@link Commands}).
  *
  * <p>Внимание: некоторые команды перекрывают ванильные
  * ({@code /give}, {@code /list}, {@code /time}, {@code /weather},
- * {@code /gamemode}, {@code /enchant}, {@code /ext}). Это сделано намеренно:
- * CommandAPI регистрирует их с более высоким приоритетом, и ванильные
- * обработчики не вызываются.
+ * {@code /gamemode}, {@code /enchant}, {@code /ext}) — плагин регистрирует
+ * их в общем диспетчере Brigadier, и его узлы имеют приоритет.
  *
- * <p><b>Изоляция падений:</b> каждая команда регистрируется через
+ * <p><b>Изоляция падений:</b> каждая команда описывается через
  * {@link #safe(String, Runnable)} — если одна упадёт, остальные зарегистрируются.
  */
 public class CommandRegistrar {
 
     private final TerraCorePlugin plugin;
 
+    /** Хуки остановки команд, владеющих задачами/сессиями (Compass, Time). */
+    private final List<Runnable> shutdownHooks = new ArrayList<>();
+
     public CommandRegistrar(@NotNull TerraCorePlugin plugin) {
         this.plugin = plugin;
     }
 
-    public void registerAll() {
+    /** Вызывается из onDisable: отменяет задачи и скрывает BossBar-сессии. */
+    public void shutdown() {
+        for (Runnable hook : shutdownHooks) {
+            try {
+                hook.run();
+            } catch (Exception e) {
+                plugin.getLogger().warning("Command shutdown hook failed: " + e.getMessage());
+            }
+        }
+        shutdownHooks.clear();
+    }
+
+    private void onShutdown(@NotNull Runnable hook) {
+        shutdownHooks.add(hook);
+    }
+
+    /**
+     * Описать все команды и установить их в Brigadier.
+     * Вызывается из обработчика {@code LifecycleEvents.COMMANDS}.
+     */
+    public void registerAll(@NotNull Commands registrar) {
+        Cmd.begin(plugin);
         registerCore();
         registerStates();
         registerPlayerStats();
@@ -38,6 +66,7 @@ public class CommandRegistrar {
         registerPlayerActions();
         registerInfo();
         registerMail();
+        Cmd.install(plugin, registrar);
     }
 
     // ============ Изоляция ============
@@ -119,7 +148,11 @@ public class CommandRegistrar {
 
     private void registerWeatherTime() {
         safe("weather",  () -> new WeatherCommand(plugin).register());
-        safe("time",     () -> new TimeCommand(plugin).register());
+        safe("time",     () -> {
+            TimeCommand cmd = new TimeCommand(plugin);
+            cmd.register();
+            onShutdown(cmd::shutdown);
+        });
         safe("ptime",    () -> new PTimeCommand(plugin).register());
         safe("pweather", () -> new PWeatherCommand(plugin).register());
     }
@@ -140,7 +173,11 @@ public class CommandRegistrar {
         safe("gc",      () -> new GcCommand(plugin).register());
         safe("getpos",  () -> new GetPosCommand(plugin).register());
         safe("depth",   () -> new DepthCommand(plugin).register());
-        safe("compass", () -> new CompassCommand(plugin).register());
+        safe("compass", () -> {
+            CompassCommand cmd = new CompassCommand(plugin);
+            cmd.register();
+            onShutdown(cmd::shutdown);
+        });
         safe("whois",   () -> new WhoisCommand(plugin).register());
         safe("near",    () -> new NearCommand(plugin).register());
         safe("seen",    () -> new SeenCommand(plugin).register());

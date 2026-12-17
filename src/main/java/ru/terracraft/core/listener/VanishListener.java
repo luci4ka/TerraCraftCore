@@ -14,7 +14,7 @@ import ru.terracraft.core.TerraCorePlugin;
  * Чат, join/quit, hidePlayer — не здесь:
  *   - hidePlayer делает VanishManager.enable()
  *   - чат сам скрывает через player.canSee()
- *   - TAB сам скрывает через metadata "vanished"
+ *   - состояние доступно через TerraCoreAPI#isVanished
  */
 public class VanishListener implements Listener {
 

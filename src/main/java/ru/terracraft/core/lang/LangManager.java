@@ -2,17 +2,15 @@ package ru.terracraft.core.lang;
 
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.MiniMessage;
-import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
-import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
+import org.yaml.snakeyaml.LoaderOptions;
+import org.yaml.snakeyaml.Yaml;
+import org.yaml.snakeyaml.constructor.SafeConstructor;
 import ru.terracraft.core.TerraCorePlugin;
 
-import java.io.*;
-import java.nio.charset.StandardCharsets;
-import java.util.*;
-import java.util.concurrent.ConcurrentHashMap;
+import module java.base;
 
 /**
  * Загрузчик плоских .yml-файлов локализации.
@@ -23,6 +21,9 @@ import java.util.concurrent.ConcurrentHashMap;
  *   "no.permission": "&lt;red&gt;Нет доступа."
  *   "god.enabled.self": "&lt;green&gt;Godmode включён."
  * </pre>
+ *
+ * <p>Парсится SnakeYAML (полноценный YAML: многострочные значения, экранирование,
+ * вложенные ключи), с откатом на построчный парсер, если файл битый.
  *
  * <p>Ищет файлы:
  * <ol>
@@ -44,11 +45,13 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public class LangManager {
 
+    private static final MiniMessage MM = MiniMessage.miniMessage();
+
     private static final Set<String> CIS_COUNTRIES = Set.of(
             "RU", "BY", "KZ", "UA", "UZ", "KG", "TJ", "TM", "AZ", "AM", "GE", "MD"
     );
 
-    private static final Locale CIS_FALLBACK = new Locale("ru", "RU");
+    private static final Locale CIS_FALLBACK = Locale.of("ru", "RU");
     private static final Locale DEFAULT_FALLBACK = Locale.US;
     private static final String FILE_EXT = ".yml";
     private static final String BUILT_IN_EN = "en_us";
@@ -93,11 +96,19 @@ public class LangManager {
                 saveLangFile(file, jarMap);
                 plugin.getLogger().info("Created " + file.getName() + " from JAR");
             } else {
+                // Дописываем только недостающие ключи в конец файла —
+                // комментарии и форматирование пользователя не теряются.
                 Map<String, String> userMap = readLangFile(file);
-                boolean changed = addMissingKeys(userMap, jarMap);
-                if (changed) {
-                    saveLangFile(file, userMap);
-                    plugin.getLogger().info("Updated " + file.getName() + " with new keys");
+                Map<String, String> missing = new LinkedHashMap<>();
+                for (var e : jarMap.entrySet()) {
+                    if (!userMap.containsKey(e.getKey())) {
+                        missing.put(e.getKey(), e.getValue());
+                    }
+                }
+                if (!missing.isEmpty()) {
+                    appendLangKeys(file, missing);
+                    plugin.getLogger().info("Appended " + missing.size()
+                            + " new key(s) to " + file.getName());
                 }
             }
         }
@@ -118,7 +129,7 @@ public class LangManager {
             }
         }
 
-        // 5. Индекс по языкам
+        // 5. Индекс по языкам (детерминированный)
         rebuildLanguageIndex();
 
         // 6. Валидация — по КАЖДОЙ локали
@@ -138,7 +149,7 @@ public class LangManager {
                 plugin.getLogger().warning("Built-in lang not found: " + resource);
                 return null;
             }
-            return parseFlatYaml(is);
+            return parseFlatYaml(new String(is.readAllBytes(), StandardCharsets.UTF_8));
         } catch (Exception e) {
             plugin.getLogger().warning("Failed to load " + resource + ": " + e.getMessage());
             return null;
@@ -146,18 +157,46 @@ public class LangManager {
     }
 
     private @NotNull Map<String, String> readLangFile(@NotNull File file) {
-        try (InputStream is = new FileInputStream(file)) {
-            return parseFlatYaml(is);
+        try {
+            String text = Files.readString(file.toPath(), StandardCharsets.UTF_8);
+            return parseFlatYaml(text);
         } catch (Exception e) {
             plugin.getLogger().warning("Failed to load " + file.getName() + ": " + e.getMessage());
             return new LinkedHashMap<>();
         }
     }
 
-    private @NotNull Map<String, String> parseFlatYaml(@NotNull InputStream is) {
+    /**
+     * Парсит YAML через SnakeYAML. Если файл невалиден — откатывается
+     * на построчный парсер (формат «"key": "value"»).
+     */
+    private @NotNull Map<String, String> parseFlatYaml(@NotNull String text) {
+        try {
+            LoaderOptions options = new LoaderOptions();
+            Yaml yaml = new Yaml(new SafeConstructor(options));
+            Object loaded = yaml.load(text);
+
+            Map<String, String> map = new LinkedHashMap<>();
+            if (loaded instanceof Map<?, ?> raw) {
+                for (var entry : raw.entrySet()) {
+                    if (entry.getKey() == null) continue;
+                    String key = String.valueOf(entry.getKey());
+                    Object value = entry.getValue();
+                    map.put(key, value == null ? "" : String.valueOf(value));
+                }
+            }
+            return map;
+        } catch (Exception e) {
+            plugin.getLogger().warning("YAML parse error, falling back to line parser: "
+                    + e.getMessage());
+            return parseLineByLine(text);
+        }
+    }
+
+    /** Простой построчный парсер формата {@code "key": "value"} — резервный путь. */
+    private @NotNull Map<String, String> parseLineByLine(@NotNull String text) {
         Map<String, String> map = new LinkedHashMap<>();
-        try (BufferedReader br = new BufferedReader(
-                new InputStreamReader(is, StandardCharsets.UTF_8))) {
+        try (BufferedReader br = new BufferedReader(new StringReader(text))) {
             String line;
             int lineNum = 0;
             while ((line = br.readLine()) != null) {
@@ -214,17 +253,17 @@ public class LangManager {
     // ============ Сохранение ============
 
     private void saveLangFile(@NotNull File file, @NotNull Map<String, String> map) {
-        try (Writer w = new OutputStreamWriter(new FileOutputStream(file), StandardCharsets.UTF_8)) {
-            w.write("# TerraCore language file (flat format)\n");
-            w.write("# Each line: \"key\": \"MiniMessage value\"\n");
-            w.write("# Keys with dots MUST be quoted.\n\n");
-            for (var entry : map.entrySet()) {
-                w.write('"');
-                w.write(escape(entry.getKey()));
-                w.write("\": \"");
-                w.write(escape(entry.getValue()));
-                w.write("\"\n");
-            }
+        StringBuilder sb = new StringBuilder(160 + map.size() * 64);
+        sb.append("# TerraCore language file (flat format)\n")
+                .append("# Each line: \"key\": \"MiniMessage value\"\n")
+                .append("# Keys with dots MUST be quoted.\n\n");
+        for (var entry : map.entrySet()) {
+            sb.append('"').append(escape(entry.getKey()))
+                    .append("\": \"").append(escape(entry.getValue()))
+                    .append("\"\n");
+        }
+        try {
+            Files.writeString(file.toPath(), sb, StandardCharsets.UTF_8);
         } catch (IOException e) {
             plugin.getLogger().warning("Failed to save " + file.getName() + ": " + e.getMessage());
         }
@@ -234,23 +273,49 @@ public class LangManager {
         return s.replace("\\", "\\\\").replace("\"", "\\\"");
     }
 
-    private boolean addMissingKeys(@NotNull Map<String, String> userMap,
-                                   @NotNull Map<String, String> jarMap) {
-        boolean changed = false;
-        for (var entry : jarMap.entrySet()) {
-            if (!userMap.containsKey(entry.getKey())) {
-                userMap.put(entry.getKey(), entry.getValue());
-                changed = true;
+    /** Дописывает новые ключи в конец существующего файла (append-only). */
+    private void appendLangKeys(@NotNull File file, @NotNull Map<String, String> keys) {
+        StringBuilder sb = new StringBuilder(64 + keys.size() * 64);
+        try {
+            String existing = Files.readString(file.toPath(), StandardCharsets.UTF_8);
+            if (!existing.isEmpty() && !existing.endsWith("\n")) {
+                sb.append('\n');
             }
+        } catch (IOException _) {
+            sb.append('\n');
         }
-        return changed;
+
+        sb.append("\n# --- added by TerraCore update ---\n");
+        for (var entry : keys.entrySet()) {
+            sb.append('"').append(escape(entry.getKey()))
+                    .append("\": \"").append(escape(entry.getValue()))
+                    .append("\"\n");
+        }
+
+        try {
+            Files.writeString(file.toPath(), sb, StandardCharsets.UTF_8,
+                    StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+        } catch (IOException e) {
+            plugin.getLogger().warning("Failed to append keys to " + file.getName()
+                    + ": " + e.getMessage());
+        }
     }
 
+    /** Детерминированная индексация locale → язык (не зависит от порядка обхода map). */
     private void rebuildLanguageIndex() {
-        for (Locale locale : translations.keySet()) {
-            byLanguage.merge(locale.getLanguage(), locale, (a, b) ->
-                    a.getCountry().equalsIgnoreCase("RU") ? a : b);
+        List<Locale> sorted = new ArrayList<>(translations.keySet());
+        sorted.sort(Comparator.comparing(Locale::toLanguageTag));
+
+        for (Locale locale : sorted) {
+            byLanguage.merge(locale.getLanguage(), locale, LangManager::pickPreferred);
         }
+    }
+
+    private static @NotNull Locale pickPreferred(@NotNull Locale a, @NotNull Locale b) {
+        boolean aRu = "RU".equalsIgnoreCase(a.getCountry());
+        boolean bRu = "RU".equalsIgnoreCase(b.getCountry());
+        if (aRu != bRu) return aRu ? a : b;
+        return a.toLanguageTag().compareTo(b.toLanguageTag()) <= 0 ? a : b;
     }
 
     // ============ Валидация (per-locale) ============
@@ -269,7 +334,6 @@ public class LangManager {
 
         for (var entry : translations.entrySet()) {
             Locale locale = entry.getKey();
-            Map<String, String> map = entry.getValue();
 
             List<String> missing = missingKeys(locale);
             if (missing.isEmpty()) continue;
@@ -334,9 +398,7 @@ public class LangManager {
     public @NotNull Component component(@NotNull Player player,
                                         @NotNull LangKey key,
                                         Object... kv) {
-        String raw = raw(player.locale(), key);
-        if (raw == null) raw = "<red>?" + key.path() + "?";
-        return MiniMessage.miniMessage().deserialize(raw, resolver(kv));
+        return component(player.locale(), key, kv);
     }
 
     public @NotNull Component component(@NotNull Locale locale,
@@ -344,7 +406,7 @@ public class LangManager {
                                         Object... kv) {
         String raw = raw(locale, key);
         if (raw == null) raw = "<red>?" + key.path() + "?";
-        return MiniMessage.miniMessage().deserialize(raw, resolver(kv));
+        return MM.deserialize(raw, Placeholders.of(kv));
     }
 
     public boolean hasKey(@NotNull Locale locale, @NotNull LangKey key) {
@@ -412,27 +474,8 @@ public class LangManager {
     private static Locale localeOf(@NotNull String code) {
         String[] parts = code.split("_");
         return parts.length == 2
-                ? new Locale(parts[0].toLowerCase(Locale.ROOT),
-                parts[1].toUpperCase(Locale.ROOT))
+                ? Locale.of(parts[0].toLowerCase(Locale.ROOT),
+                        parts[1].toUpperCase(Locale.ROOT))
                 : Locale.forLanguageTag(code.replace('_', '-'));
-    }
-
-    private @NotNull TagResolver resolver(Object... kv) {
-        if (kv.length == 0) return TagResolver.empty();
-        if (kv.length % 2 != 0) {
-            throw new IllegalArgumentException("Expected even number of key/value arguments, got: " + kv.length);
-        }
-        TagResolver.Builder b = TagResolver.builder();
-        for (int i = 0; i < kv.length; i += 2) {
-            String name = String.valueOf(kv[i]);
-            Object value = kv[i + 1];
-
-            if (value instanceof Component c) {
-                b.resolver(Placeholder.component(name, c));
-            } else {
-                b.resolver(Placeholder.parsed(name, String.valueOf(value)));
-            }
-        }
-        return b.build();
     }
 }

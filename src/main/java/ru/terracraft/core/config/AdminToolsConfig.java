@@ -74,7 +74,7 @@ public record AdminToolsConfig(
         @Comment("Настройки /give")
         Give give,
 
-        @Comment("Хранилище: memory | h2 | mariadb")
+        @Comment("Хранилище (MineSQL / MariaDB)")
         Storage storage
 ) {
 
@@ -236,7 +236,7 @@ public record AdminToolsConfig(
     // ============ VANISH ============
 
     public record Vanish(
-            @Comment("Скрывать vanished-игроков из табло (через hidePlayer)")
+            @Comment("Скрывать vanished-игроков от остальных (hidePlayer: сущность + табло). false = vanish только помечает статус")
             boolean hideFromTab,
 
             @Comment("Могут ли vanished-игроки наносить урон")
@@ -372,7 +372,7 @@ public record AdminToolsConfig(
     // ============ STORAGE ============
 
     public record Storage(
-            @Comment("Префикс таблиц (например, tc_)")
+            @Comment("Префикс таблиц: только буквы, цифры и _ (например, tc_)")
             String tablePrefix
     ) {}
 }

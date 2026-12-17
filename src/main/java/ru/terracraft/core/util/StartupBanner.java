@@ -1,12 +1,16 @@
 package ru.terracraft.core.util;
 
+import io.papermc.paper.ServerBuildInfo;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.format.TextDecoration;
 import org.bukkit.Bukkit;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import ru.terracraft.core.TerraCorePlugin;
 
 /**
- * ASCII-панель запуска/выключения TerraCore.
+ * Панель запуска/выключения TerraCore (Adventure-компоненты вместо ANSI-escape).
  *
  * <p>При старте выводит:
  * <ul>
@@ -16,14 +20,6 @@ import ru.terracraft.core.TerraCorePlugin;
  * </ul>
  */
 public final class StartupBanner {
-
-    private static final String RESET   = "\u001B[0m";
-    private static final String BOLD    = "\u001B[1m";
-    private static final String DIM     = "\u001B[2m";
-    private static final String CYAN    = "\u001B[36m";
-    private static final String GREEN   = "\u001B[32m";
-    private static final String YELLOW  = "\u001B[33m";
-    private static final String RED     = "\u001B[31m";
 
     private static final int LINE_WIDTH = 60;
 
@@ -35,32 +31,33 @@ public final class StartupBanner {
                                     long elapsedMs,
                                     int bStatsId) {
         String version = plugin.getPluginMeta().getVersion();
-        String server  = Bukkit.getName() + " " + Bukkit.getVersion();
+        String server  = serverName();
         String java    = System.getProperty("java.version");
         String os      = System.getProperty("os.name") + " " + System.getProperty("os.arch");
 
-        log("");
-        log(DIM + "  ╭" + "─".repeat(LINE_WIDTH) + "╮" + RESET);
-        log(DIM + "  │" + RESET + "  " + BOLD + CYAN + "TerraCore" + RESET
-                + DIM + "  ·  Admin utilities for Paper" + RESET);
-        log(DIM + "  ╰" + "─".repeat(LINE_WIDTH) + "╯" + RESET);
-        log("");
+        log(Component.empty());
+        log(dim("  ╭" + "─".repeat(LINE_WIDTH) + "╮"));
+        log(Component.text("  │  ")
+                .append(Component.text("TerraCore", NamedTextColor.AQUA, TextDecoration.BOLD))
+                .append(dim("  ·  Admin utilities for Paper")));
+        log(dim("  ╰" + "─".repeat(LINE_WIDTH) + "╯"));
+        log(Component.empty());
 
         line("Version",   version);
         line("Server",    server);
         line("Java",      java);
         line("OS",        os);
         line("Load time", Math.max(1, elapsedMs) + " ms");
-        log("");
+        log(Component.empty());
 
         // ==== Компоненты ====
-        boolean commandApi = isPluginPresent("CommandAPI");
+        boolean commandsOk = plugin.hasCommands();
         boolean papi       = isPluginPresent("PlaceholderAPI");
         boolean mineSql    = isPluginPresent("MineSQL");
 
         boolean storageOk = mineSql
                 && plugin.storage() != null
-                && plugin.storage().sqlOrNull() != null;
+                && plugin.storage().isAvailable();
 
         String storageDetail;
         if (!mineSql)         storageDetail = "MineSQL missing — disabled";
@@ -74,8 +71,8 @@ public final class StartupBanner {
                 : "not loaded";
         component("Languages", langOk, langDetail);
 
-        component("Commands", commandApi,
-                commandApi ? "registered" : "CommandAPI missing — skipped");
+        component("Commands", commandsOk,
+                commandsOk ? "registered (Brigadier)" : "not registered");
 
         component("PlaceholderAPI", papi,
                 papi ? "hook active" : "not installed (optional)");
@@ -90,24 +87,26 @@ public final class StartupBanner {
         component("Updater", updater,
                 updater ? "checking GitHub" : "disabled in config");
 
-        log("");
-        log(DIM + "  " + "─".repeat(LINE_WIDTH) + RESET);
+        log(Component.empty());
+        log(dim("  " + "─".repeat(LINE_WIDTH)));
 
         // ==== Итог ====
         int warnings = 0;
         if (!storageOk) warnings++;
         if (!langOk)    warnings++;
-        if (!commandApi) warnings++;
+        if (!commandsOk) warnings++;
 
         if (warnings == 0) {
-            log("  " + GREEN + BOLD + "✓ TerraCore enabled" + RESET + DIM + " — ready." + RESET);
+            log(Component.text("  ✓ TerraCore enabled", NamedTextColor.GREEN, TextDecoration.BOLD)
+                    .append(dim(" — ready.")));
         } else {
-            log("  " + YELLOW + BOLD + "⚠ TerraCore enabled with " + warnings
-                    + " warning(s)" + RESET + DIM + " — check log." + RESET);
+            log(Component.text("  ⚠ TerraCore enabled with " + warnings + " warning(s)",
+                            NamedTextColor.YELLOW, TextDecoration.BOLD)
+                    .append(dim(" — check log.")));
         }
 
-        log(DIM + "  " + "─".repeat(LINE_WIDTH) + RESET);
-        log("");
+        log(dim("  " + "─".repeat(LINE_WIDTH)));
+        log(Component.empty());
     }
 
     // ============ SHUTDOWN ============
@@ -127,27 +126,46 @@ public final class StartupBanner {
         long h = m / 60;
 
         String uptime = String.format("%dh %dm %ds", h, m % 60, s % 60);
-        String extra = (reason == null || reason.isBlank())
-                ? ""
-                : DIM + " (" + reason + ")" + RESET;
+        String extra = (reason == null || reason.isBlank()) ? "" : " (" + reason + ")";
 
-        log("");
-        log(DIM + "  " + "─".repeat(LINE_WIDTH) + RESET);
-        log("  " + YELLOW + "TerraCore disabled" + RESET
-                + DIM + " — uptime " + uptime + RESET + extra);
-        log(DIM + "  " + "─".repeat(LINE_WIDTH) + RESET);
-        log("");
+        log(Component.empty());
+        log(dim("  " + "─".repeat(LINE_WIDTH)));
+        log(Component.text("  TerraCore disabled", NamedTextColor.YELLOW)
+                .append(dim(" — uptime " + uptime + extra)));
+        log(dim("  " + "─".repeat(LINE_WIDTH)));
+        log(Component.empty());
     }
 
     // ============ HELPERS ============
 
+    private static @NotNull String serverName() {
+        try {
+            ServerBuildInfo info = ServerBuildInfo.buildInfo();
+            return info.brandName() + " " + info.asString(
+                    ServerBuildInfo.StringRepresentation.VERSION_FULL);
+        } catch (Throwable _) {
+            return Bukkit.getName() + " " + Bukkit.getVersion();
+        }
+    }
+
     private static void line(@NotNull String key, @NotNull String value) {
-        log("  " + DIM + pad(key, 14) + RESET + " " + value);
+        log(Component.text("  ")
+                .append(dim(pad(key, 14)))
+                .append(Component.text(" " + value)));
     }
 
     private static void component(@NotNull String name, boolean ok, @NotNull String detail) {
-        String icon = ok ? GREEN + "✓" + RESET : RED + "✗" + RESET;
-        log("  " + icon + " " + pad(name, 18) + DIM + detail + RESET);
+        Component icon = ok
+                ? Component.text("✓", NamedTextColor.GREEN)
+                : Component.text("✗", NamedTextColor.RED);
+        log(Component.text("  ")
+                .append(icon)
+                .append(Component.text(" " + pad(name, 18)))
+                .append(dim(detail)));
+    }
+
+    private static @NotNull Component dim(@NotNull String text) {
+        return Component.text(text, NamedTextColor.DARK_GRAY);
     }
 
     private static boolean isPluginPresent(@NotNull String name) {
@@ -159,7 +177,7 @@ public final class StartupBanner {
         return s + " ".repeat(len - s.length());
     }
 
-    private static void log(@NotNull String msg) {
-        Bukkit.getConsoleSender().sendMessage(msg);
+    private static void log(@NotNull Component message) {
+        Bukkit.getConsoleSender().sendMessage(message);
     }
 }

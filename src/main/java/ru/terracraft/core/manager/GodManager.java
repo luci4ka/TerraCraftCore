@@ -6,10 +6,7 @@ import org.jetbrains.annotations.NotNull;
 import ru.terracraft.api.event.TerraGodChangeEvent;
 import ru.terracraft.core.storage.StateStore;
 
-import java.util.Collections;
-import java.util.Set;
-import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
+import module java.base;
 
 public class GodManager {
 
@@ -59,9 +56,12 @@ public class GodManager {
         gods.remove(uuid);
     }
 
-    public void restore(@NotNull Player player) {
-        if (store.get(player.getUniqueId(), KEY)) {
-            gods.add(player.getUniqueId());
+    /**
+     * Применить состояние, заранее прочитанное из БД (фоновая загрузка в PlayerJoinListener).
+     */
+    public void applyRestored(@NotNull UUID uuid, boolean enabled) {
+        if (enabled) {
+            gods.add(uuid);
         }
     }
 

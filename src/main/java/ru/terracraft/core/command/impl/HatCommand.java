@@ -1,6 +1,5 @@
 package ru.terracraft.core.command.impl;
 
-import dev.jorel.commandapi.CommandAPICommand;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.Sound;
@@ -9,10 +8,12 @@ import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.jetbrains.annotations.NotNull;
 import ru.terracraft.core.TerraCorePlugin;
+import ru.terracraft.core.util.Tasks;
 import ru.terracraft.core.command.util.Args;
 import ru.terracraft.core.config.AdminToolsConfig;
 import ru.terracraft.core.config.CommandKey;
 import ru.terracraft.core.lang.LangKey;
+import ru.terracraft.core.command.core.Cmd;
 
 public class HatCommand {
 
@@ -26,17 +27,17 @@ public class HatCommand {
     }
 
     public void register() {
-        new CommandAPICommand("hat")
-                .withPermission(PERM)
+        new Cmd("hat")
+                .permission(PERM)
                 .executesPlayer((player, args) -> {
                     if (!plugin.cooldowns().check(player, CommandKey.HAT)) return;
                     apply(player, player);
                 })
                 .register();
 
-        new CommandAPICommand("hat")
-                .withPermission(PERM_OTHERS)
-                .withArguments(Args.playerArg("target"))
+        new Cmd("hat")
+                .permission(PERM_OTHERS)
+                .arguments(Args.playerArg("target"))
                 .executes((sender, args) -> {
                     String name = (String) args.get("target");
                     Player target = Bukkit.getPlayerExact(name);
@@ -44,11 +45,13 @@ public class HatCommand {
                         plugin.msg().send(sender, LangKey.PLAYER_NOT_FOUND, "player", name);
                         return;
                     }
-                    if (sender instanceof Player p
-                            && !plugin.cooldowns().check(p, CommandKey.HAT)) {
-                        return;
-                    }
-                    apply(sender, target);
+                    Tasks.forPlayer(plugin, target, () -> {
+                        if (sender instanceof Player p
+                                && !plugin.cooldowns().check(p, CommandKey.HAT)) {
+                            return;
+                        }
+                        apply(sender, target);
+                    });
                 })
                 .register();
     }

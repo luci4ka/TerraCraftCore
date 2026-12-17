@@ -16,6 +16,7 @@
 
 # ============ 1. Общие ============
 "prefix": "<gradient:#00d4ff:#7b2ff7><bold>Core</bold></gradient> <dark_gray>»</dark_gray> <reset>"
+"player.only": "<red>✖</red> <white>Команда только для игроков."
 "no.permission": "<red>✖</red> <white>Нет доступа."
 "player.not.found": "<red>✖</red> <white>Игрок <aqua><player></aqua> не найден."
 "invalid.argument": "<red>✖</red> <white>Неверный аргумент: <gold><value></gold>"

@@ -1,9 +1,5 @@
 package ru.terracraft.core.command.impl;
 
-import dev.jorel.commandapi.CommandAPICommand;
-import dev.jorel.commandapi.arguments.LiteralArgument;
-import dev.jorel.commandapi.arguments.MultiLiteralArgument;
-import dev.jorel.commandapi.executors.CommandArguments;
 import org.bukkit.Sound;
 import org.bukkit.World;
 import org.bukkit.command.CommandSender;
@@ -15,9 +11,12 @@ import ru.terracraft.core.command.util.Args;
 import ru.terracraft.core.command.util.WorldResolver;
 import ru.terracraft.core.config.AdminToolsConfig;
 import ru.terracraft.core.lang.LangKey;
+import ru.terracraft.core.util.Tasks;
+import ru.terracraft.core.command.core.Arg;
+import ru.terracraft.core.command.core.Cmd;
+import ru.terracraft.core.command.core.CmdArgs;
 
-import java.util.List;
-import java.util.Locale;
+import module java.base;
 
 public class WeatherCommand {
 
@@ -33,10 +32,10 @@ public class WeatherCommand {
 
     public void register() {
         // /weather <type> [world|all]
-        new CommandAPICommand("weather")
-                .withPermission(PERM)
-                .withArguments(new MultiLiteralArgument("type", "sun", "rain", "storm"))
-                .withOptionalArguments(Args.worldArg("world"))
+        new Cmd("weather")
+                .permission(PERM)
+                .arguments(Arg.literals("type", "sun", "rain", "storm"))
+                .optional(Args.worldArg("world"))
                 .executes((sender, args) -> {
                     String type = (String) args.get("type");
                     String worldArg = worldArg(args);
@@ -45,11 +44,11 @@ public class WeatherCommand {
                 .register();
 
         // /weather lock <type> [world]
-        new CommandAPICommand("weather")
-                .withPermission(PERM_LOCK)
-                .withArguments(new LiteralArgument("lock"))
-                .withArguments(new MultiLiteralArgument("type", "sun", "rain", "storm"))
-                .withOptionalArguments(Args.worldArg("world"))
+        new Cmd("weather")
+                .permission(PERM_LOCK)
+                .arguments(Arg.literal("lock"))
+                .arguments(Arg.literals("type", "sun", "rain", "storm"))
+                .optional(Args.worldArg("world"))
                 .executes((sender, args) -> {
                     String type = (String) args.get("type");
                     String worldArg = worldArg(args);
@@ -58,10 +57,10 @@ public class WeatherCommand {
                 .register();
 
         // /weather unlock [world]
-        new CommandAPICommand("weather")
-                .withPermission(PERM_LOCK)
-                .withArguments(new LiteralArgument("unlock"))
-                .withOptionalArguments(Args.worldArg("world"))
+        new Cmd("weather")
+                .permission(PERM_LOCK)
+                .arguments(Arg.literal("unlock"))
+                .optional(Args.worldArg("world"))
                 .executes((sender, args) -> {
                     String worldArg = worldArg(args);
 
@@ -78,19 +77,22 @@ public class WeatherCommand {
                     }
 
                     AdminToolsConfig.Weather cfg = plugin.config().get().weather();
-                    for (World w : worlds) {
-                        w.setStorm(false);
-                        w.setThundering(false);
-                        w.setClearWeatherDuration(cfg.clearDuration());
-                        w.setWeatherDuration(cfg.rainDuration());
-                        w.setThunderDuration(cfg.thunderDuration());
-                    }
+                    final List<World> targets = worlds;
+                    Tasks.sync(plugin, () -> {
+                        for (World w : targets) {
+                            w.setStorm(false);
+                            w.setThundering(false);
+                            w.setClearWeatherDuration(cfg.clearDuration());
+                            w.setWeatherDuration(cfg.rainDuration());
+                            w.setThunderDuration(cfg.thunderDuration());
+                        }
+                    });
                     plugin.msg().send(sender, LangKey.WEATHER_UNLOCKED);
                 })
                 .register();
     }
 
-    private @Nullable String worldArg(@NotNull CommandArguments args) {
+    private @Nullable String worldArg(@NotNull CmdArgs args) {
         String raw = (String) args.get("world");
         return (raw == null || raw.isBlank()) ? null : raw;
     }
@@ -115,32 +117,37 @@ public class WeatherCommand {
             return;
         }
 
-        for (World w : worlds) {
-            switch (type) {
-                case "sun" -> {
-                    w.setStorm(false);
-                    w.setThundering(false);
+        final List<World> targets = worlds;
+        final boolean lockWeather = lock;
+        Tasks.sync(plugin, () -> {
+            for (World w : targets) {
+                switch (type) {
+                    case "sun" -> {
+                        w.setStorm(false);
+                        w.setThundering(false);
+                    }
+                    case "rain" -> {
+                        w.setStorm(true);
+                        w.setThundering(false);
+                    }
+                    case "storm" -> {
+                        w.setStorm(true);
+                        w.setThundering(true);
+                    }
                 }
-                case "rain" -> {
-                    w.setStorm(true);
-                    w.setThundering(false);
-                }
-                case "storm" -> {
-                    w.setStorm(true);
-                    w.setThundering(true);
+                if (lockWeather) {
+                    w.setWeatherDuration(Integer.MAX_VALUE);
+                    w.setThunderDuration(Integer.MAX_VALUE);
                 }
             }
-            if (lock) {
-                w.setWeatherDuration(Integer.MAX_VALUE);
-                w.setThunderDuration(Integer.MAX_VALUE);
-            }
-        }
+        });
 
-        String worldName = worldArg;
+        Object worldName = worldArg;
         if (worldName == null) {
             Locale locale = (sender instanceof Player p) ? p.locale() : Locale.US;
-            String cw = plugin.lang().raw(locale, LangKey.CURRENT_WORLD);
-            worldName = cw != null ? cw : "current";
+            worldName = plugin.lang().raw(locale, LangKey.CURRENT_WORLD) != null
+                    ? plugin.lang().component(locale, LangKey.CURRENT_WORLD)
+                    : "current";
         }
 
         LangKey key = lock ? LangKey.WEATHER_LOCKED : LangKey.WEATHER_SET;

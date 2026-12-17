@@ -2,21 +2,25 @@ package ru.terracraft.core.manager;
 
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
-import org.bukkit.metadata.FixedMetadataValue;
 import org.jetbrains.annotations.NotNull;
 import ru.terracraft.api.event.TerraVanishChangeEvent;
 import ru.terracraft.core.TerraCorePlugin;
 import ru.terracraft.core.storage.StateStore;
+import ru.terracraft.core.util.Tasks;
 
-import java.util.Collections;
-import java.util.Set;
-import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
+import module java.base;
 
+/**
+ * Vanish: скрывает игрока от тех, у кого нет {@link #PERM_SEE}.
+ *
+ * <p>Состояние хранится в памяти + в БД ({@link StateStore}), видимость
+ * применяется через {@code hidePlayer/showPlayer}. Никаких Bukkit-metadata
+ * (пакет {@code org.bukkit.metadata} устарел в Paper 26.2) — для других
+ * плагинов есть публичный API {@code TerraCoreAPI#isVanished}.
+ */
 public class VanishManager {
 
     public static final String PERM_SEE = "terracraft.core.vanish.see";
-    public static final String VANISH_METADATA = "vanished";
 
     private static final String KEY = "vanish";
 
@@ -33,7 +37,7 @@ public class VanishManager {
     // ============ API ============
 
     public boolean isVanished(@NotNull Player player) {
-        return vanished.contains(player.getUniqueId());
+        return isVanished(player.getUniqueId());
     }
 
     public boolean isVanished(@NotNull UUID uuid) {
@@ -43,7 +47,6 @@ public class VanishManager {
     public boolean enable(@NotNull Player player) {
         if (!vanished.add(player.getUniqueId())) return false;
 
-        player.setMetadata(VANISH_METADATA, new FixedMetadataValue(plugin, true));
         applyVisibility(player);
         store.set(player.getUniqueId(), KEY, true);
         Bukkit.getPluginManager().callEvent(new TerraVanishChangeEvent(player, true));
@@ -52,19 +55,20 @@ public class VanishManager {
 
     public boolean disable(@NotNull Player player) {
         if (!vanished.remove(player.getUniqueId())) return false;
-        player.removeMetadata(VANISH_METADATA, plugin);
-        for (Player online : Bukkit.getOnlinePlayers()) {
-            if (!online.equals(player) && !online.canSee(player)) {
-                online.showPlayer(plugin, player);
-            }
-        }
+        restoreVisibility(player);
         store.clear(player.getUniqueId(), KEY);
         Bukkit.getPluginManager().callEvent(new TerraVanishChangeEvent(player, false));
         return true;
     }
 
+    /** Переключить vanish. Возвращает новое состояние (true = скрыт). */
     public boolean toggle(@NotNull Player player) {
-        return isVanished(player) ? !disable(player) : enable(player);
+        if (isVanished(player)) {
+            disable(player);
+            return false;
+        }
+        enable(player);
+        return true;
     }
 
     // ============ Массовые операции ============
@@ -83,27 +87,41 @@ public class VanishManager {
     }
 
     private void applyVisibility(@NotNull Player target) {
-        boolean hideTab = plugin.config().get().vanish().hideFromTab();
+        boolean hideFromOthers = plugin.config().get().vanish().hideFromTab();
 
         for (Player online : Bukkit.getOnlinePlayers()) {
             if (online.equals(target)) continue;
 
-            boolean viewerCanSee = online.hasPermission(PERM_SEE);
-            if (viewerCanSee) {
-                showTo(target, online);
-            } else if (hideTab) {
-                hideFrom(target, online);
-            }
+            // На Folia — в региональном потоке зрителя; на Paper — сразу в главном
+            Tasks.forPlayer(plugin, online, () -> {
+                if (!online.isOnline()) return;
+                boolean viewerCanSee = online.hasPermission(PERM_SEE);
+                if (viewerCanSee) {
+                    showTo(target, online);
+                } else if (hideFromOthers) {
+                    hideFrom(target, online);
+                }
+            });
+        }
+    }
+
+    /** Показать игрока всем (выход из vanish / выключение плагина / quit). */
+    public void restoreVisibility(@NotNull Player player) {
+        for (Player online : Bukkit.getOnlinePlayers()) {
+            if (online.equals(player)) continue;
+            Tasks.forPlayer(plugin, online, () -> online.showPlayer(plugin, player));
         }
     }
 
     public void applyVisibilityForViewer(@NotNull Player viewer) {
-        for (UUID id : vanished) {
-            Player target = Bukkit.getPlayer(id);
-            if (target != null) {
-                hideFrom(target, viewer);
+        Tasks.forPlayer(plugin, viewer, () -> {
+            for (UUID id : vanished) {
+                Player target = Bukkit.getPlayer(id);
+                if (target != null) {
+                    hideFrom(target, viewer);
+                }
             }
-        }
+        });
     }
 
     public void reapplyAll() {
@@ -115,13 +133,12 @@ public class VanishManager {
 
     // ============ Восстановление ============
 
-    public void restore(@NotNull Player player) {
-        if (isVanished(player)) return;
-
-        if (!store.get(player.getUniqueId(), KEY)) return;
-
-        vanished.add(player.getUniqueId());
-        player.setMetadata(VANISH_METADATA, new FixedMetadataValue(plugin, true));
+    /**
+     * Применить состояние, заранее прочитанное из БД (фоновая загрузка в PlayerJoinListener).
+     */
+    public void applyRestored(@NotNull Player player, boolean vanishedFlag) {
+        if (!vanishedFlag) return;
+        if (!vanished.add(player.getUniqueId())) return;
         applyVisibility(player);
     }
 

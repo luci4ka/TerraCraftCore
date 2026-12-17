@@ -1,7 +1,5 @@
 package ru.terracraft.core.command.impl;
 
-import dev.jorel.commandapi.CommandAPICommand;
-import dev.jorel.commandapi.arguments.LiteralArgument;
 import org.bukkit.Bukkit;
 import org.bukkit.Sound;
 import org.bukkit.attribute.Attribute;
@@ -10,12 +8,15 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
 import ru.terracraft.core.TerraCorePlugin;
+import ru.terracraft.core.util.Tasks;
 import ru.terracraft.core.command.util.Args;
 import ru.terracraft.core.config.AdminToolsConfig;
 import ru.terracraft.core.config.CommandKey;
 import ru.terracraft.core.lang.LangKey;
 
 import java.util.concurrent.ThreadLocalRandom;
+import ru.terracraft.core.command.core.Cmd;
+import ru.terracraft.core.command.core.Arg;
 
 public class HealCommand {
 
@@ -31,8 +32,8 @@ public class HealCommand {
     }
 
     public void register() {
-        new CommandAPICommand("heal")
-                .withPermission(PERM_SELF)
+        new Cmd("heal")
+                .permission(PERM_SELF)
                 .executesPlayer((player, args) -> {
                     AdminToolsConfig.Heal cfg = plugin.config().get().heal();
                     boolean needsConfirm = cfg.healChance() < 100
@@ -51,9 +52,9 @@ public class HealCommand {
                 })
                 .register();
 
-        new CommandAPICommand("heal")
-                .withPermission(PERM_OTHERS)
-                .withArguments(Args.playerArg("target"))
+        new Cmd("heal")
+                .permission(PERM_OTHERS)
+                .arguments(Args.playerArg("target"))
                 .executes((sender, args) -> {
                     String name = (String) args.get("target");
                     Player target = Bukkit.getPlayerExact(name);
@@ -61,13 +62,15 @@ public class HealCommand {
                         plugin.msg().send(sender, LangKey.PLAYER_NOT_FOUND, "player", name);
                         return;
                     }
-                    executeOther(sender, target);
+                    Tasks.forPlayer(plugin, target, () -> {
+                        executeOther(sender, target);
+                    });
                 })
                 .register();
 
-        new CommandAPICommand("heal")
-                .withPermission(PERM_SELF)
-                .withArguments(new LiteralArgument("confirm"))
+        new Cmd("heal")
+                .permission(PERM_SELF)
+                .arguments(Arg.literal("confirm"))
                 .executesPlayer((player, args) -> {
                     if (!plugin.confirms().consume(player, ACTION_SELF)) {
                         plugin.msg().send(player, LangKey.CONFIRM_EXPIRED);
@@ -77,9 +80,9 @@ public class HealCommand {
                 })
                 .register();
 
-        new CommandAPICommand("heal")
-                .withPermission(PERM_SELF)
-                .withArguments(new LiteralArgument("cancel"))
+        new Cmd("heal")
+                .permission(PERM_SELF)
+                .arguments(Arg.literal("cancel"))
                 .executesPlayer((player, args) -> {
                     plugin.confirms().cancel(player, ACTION_SELF);
                     plugin.msg().send(player, LangKey.CONFIRM_CANCELLED);

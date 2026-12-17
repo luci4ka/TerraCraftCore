@@ -4,8 +4,7 @@ import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.Set;
-import java.util.UUID;
+import module java.base;
 
 /**
  * Публичный API TerraCore для использования в других плагинах.
@@ -106,6 +105,13 @@ public interface TerraCoreAPI {
     default @Nullable String gamemode(@NotNull Player player) {
         return gamemode(player.getUniqueId());
     }
+
+    /**
+     * Асинхронная версия {@link #gamemode(UUID)}: читает БД на пуле виртуальных
+     * потоков и не блокирует игровой поток. Возвращает {@code null}, если
+     * сохранённого режима нет.
+     */
+    @NotNull CompletableFuture<String> gamemodeAsync(@NotNull UUID uuid);
 
     // ============ Bukkit-данные (только онлайн) ============
 

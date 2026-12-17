@@ -6,9 +6,7 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import ru.terracraft.core.storage.StateStore;
 
-import java.util.Map;
-import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
+import module java.base;
 
 /**
  * Хранит предыдущий GameMode (для /gm back)
@@ -66,6 +64,13 @@ public class GamemodeManager {
         return store.getString(uuid, KEY);
     }
 
+    /** Асинхронная версия {@link #getSavedGamemode(UUID)}: память → БД (виртуальный поток). */
+    public @NotNull CompletableFuture<String> getSavedGamemodeAsync(@NotNull UUID uuid) {
+        GameMode mem = current.get(uuid);
+        if (mem != null) return CompletableFuture.completedFuture(mem.name());
+        return store.getStringAsync(uuid, KEY);
+    }
+
     public void clearCurrent(@NotNull Player player) {
         current.remove(player.getUniqueId());
         store.clear(player.getUniqueId(), KEY);
@@ -73,15 +78,21 @@ public class GamemodeManager {
 
     // ============ Восстановление ============
 
-    public void restore(@NotNull Player player) {
-        String saved = store.getString(player.getUniqueId(), KEY);
-        if (saved == null) return;
+    /**
+     * Применить состояние, заранее прочитанное из БД (фоновая загрузка в PlayerJoinListener).
+     *
+     * @return сохранённый режим или {@code null}, если записи нет/она битая
+     */
+    public @Nullable GameMode applyRestored(@NotNull Player player, @Nullable String saved) {
+        if (saved == null) return null;
 
         try {
             GameMode mode = GameMode.valueOf(saved);
             current.put(player.getUniqueId(), mode);
-        } catch (IllegalArgumentException ignored) {
+            return mode;
+        } catch (IllegalArgumentException _) {
             store.clear(player.getUniqueId(), KEY);
+            return null;
         }
     }
 

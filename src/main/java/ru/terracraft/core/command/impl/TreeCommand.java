@@ -1,28 +1,62 @@
 package ru.terracraft.core.command.impl;
 
-import dev.jorel.commandapi.CommandAPICommand;
-import dev.jorel.commandapi.arguments.MultiLiteralArgument;
+import org.bukkit.Bukkit;
+import org.bukkit.Location;
 import org.bukkit.Sound;
-import org.bukkit.TreeType;
 import org.bukkit.block.Block;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
 import ru.terracraft.core.TerraCorePlugin;
+import ru.terracraft.core.command.core.Cmd;
+import ru.terracraft.core.command.core.Arg;
 import ru.terracraft.core.lang.LangKey;
 
+import module java.base;
+
 /**
- * /tree <type> — посадить дерево там, куда смотришь.
+ * /tree &lt;type&gt; — посадить дерево там, куда смотришь.
  *
- * Типы: oak, spruce, birch, jungle, acacia, dark_oak
+ * <p>Реализовано через ванильный {@code /place feature <id> <x> <y> <z>} —
+ * {@link org.bukkit.World#generateTree} устарел с 1.21.6 и прямой замены
+ * в Bukkit API не имеет. Feature-id деревьев — стандартные
+ * ({@code minecraft:oak}, {@code minecraft:cherry}, ...), поэтому работают
+ * все типы, а не только 6 пресетов.
  *
- * Право: terracraft.core.tree
+ * <p>Право: {@code terracraft.core.tree}
  */
 public class TreeCommand {
 
     public static final String PERM = "terracraft.core.tree";
 
     private static final int MAX_DISTANCE = 20;
+
+    /** Пресет → id ванильной configured feature. */
+    private static final Map<String, String> FEATURES = new LinkedHashMap<>();
+
+    static {
+        FEATURES.put("oak",            "minecraft:oak");
+        FEATURES.put("big_oak",        "minecraft:fancy_oak");
+        FEATURES.put("birch",          "minecraft:birch");
+        FEATURES.put("tall_birch",     "minecraft:super_birch");
+        FEATURES.put("spruce",         "minecraft:spruce");
+        FEATURES.put("pine",           "minecraft:pine");
+        FEATURES.put("mega_spruce",    "minecraft:mega_spruce");
+        FEATURES.put("mega_pine",      "minecraft:mega_pine");
+        FEATURES.put("jungle",         "minecraft:jungle_tree");
+        FEATURES.put("jungle_bush",    "minecraft:jungle_bush");
+        FEATURES.put("acacia",         "minecraft:acacia");
+        FEATURES.put("dark_oak",       "minecraft:dark_oak");
+        FEATURES.put("cherry",         "minecraft:cherry");
+        FEATURES.put("mangrove",       "minecraft:mangrove");
+        FEATURES.put("tall_mangrove",  "minecraft:tall_mangrove");
+        FEATURES.put("pale_oak",       "minecraft:pale_oak");
+        FEATURES.put("swamp",          "minecraft:swamp_oak");
+        FEATURES.put("azalea",         "minecraft:azalea_tree");
+        FEATURES.put("red_mushroom",   "minecraft:red_mushroom");
+        FEATURES.put("brown_mushroom", "minecraft:brown_mushroom");
+        FEATURES.put("crimson",        "minecraft:crimson_fungus");
+        FEATURES.put("warped",         "minecraft:warped_fungus");
+    }
 
     private final TerraCorePlugin plugin;
 
@@ -31,15 +65,13 @@ public class TreeCommand {
     }
 
     public void register() {
-        new CommandAPICommand("tree")
-                .withPermission(PERM)
-                .withArguments(new MultiLiteralArgument("type",
-                        "oak", "spruce", "birch", "jungle", "acacia", "dark_oak"))
+        new Cmd("tree")
+                .permission(PERM)
+                .arguments(Arg.literals("type", FEATURES.keySet().toArray(String[]::new)))
                 .executesPlayer((player, args) -> {
                     String type = (String) args.get("type");
-                    TreeType treeType = parseTreeType(type);
-
-                    if (treeType == null) {
+                    String feature = FEATURES.get(type);
+                    if (feature == null) {
                         plugin.msg().send(player, LangKey.TREE_INVALID);
                         return;
                     }
@@ -51,8 +83,7 @@ public class TreeCommand {
                     }
 
                     Block spawnAt = target.getRelative(0, 1, 0);
-                    boolean success = player.getWorld()
-                            .generateTree(spawnAt.getLocation(), treeType);
+                    boolean success = placeFeature(player, spawnAt.getLocation(), feature);
 
                     if (!success) {
                         plugin.msg().send(player, LangKey.TREE_INVALID);
@@ -61,19 +92,23 @@ public class TreeCommand {
 
                     plugin.msg().send(player, LangKey.TREE_SUCCESS);
                     plugin.msg().sound(player, Sound.BLOCK_GRASS_PLACE, 0.7f, 1.0f);
+                    plugin.msg().logAction(player, "/tree", "type", type);
                 })
                 .register();
     }
 
-    private @Nullable TreeType parseTreeType(@NotNull String type) {
-        return switch (type) {
-            case "oak"      -> TreeType.TREE;
-            case "spruce"   -> TreeType.REDWOOD;
-            case "birch"    -> TreeType.BIRCH;
-            case "jungle"   -> TreeType.JUNGLE;
-            case "acacia"   -> TreeType.ACACIA;
-            case "dark_oak" -> TreeType.DARK_OAK;
-            default         -> null;
-        };
+    /**
+     * Размещает ванильную feature (дерево/гриб) в указанной точке.
+     * Команда выполняется в текущем потоке: на Paper это главный поток,
+     * на Folia — региональный поток игрока (точка рядом с ним).
+     */
+    private boolean placeFeature(@NotNull Player player,
+                                 @NotNull Location location,
+                                 @NotNull String feature) {
+        String command = "place feature " + feature
+                + " " + location.getBlockX()
+                + " " + location.getBlockY()
+                + " " + location.getBlockZ();
+        return Bukkit.dispatchCommand(Bukkit.getConsoleSender(), command);
     }
 }

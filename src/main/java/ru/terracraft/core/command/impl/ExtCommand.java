@@ -1,13 +1,14 @@
 package ru.terracraft.core.command.impl;
 
-import dev.jorel.commandapi.CommandAPICommand;
 import org.bukkit.Bukkit;
 import org.bukkit.Sound;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
 import ru.terracraft.core.TerraCorePlugin;
+import ru.terracraft.core.util.Tasks;
 import ru.terracraft.core.command.util.Args;
 import ru.terracraft.core.lang.LangKey;
+import ru.terracraft.core.command.core.Cmd;
 
 public class ExtCommand {
 
@@ -21,9 +22,9 @@ public class ExtCommand {
     }
 
     public void register() {
-        new CommandAPICommand("ext")
-                .withAliases("extinguish")
-                .withPermission(PERM_SELF)
+        new Cmd("ext")
+                .aliases("extinguish")
+                .permission(PERM_SELF)
                 .executesPlayer((player, args) -> {
                     if (player.getFireTicks() <= 0) {
                         plugin.msg().send(player, LangKey.EXT_NOT_BURNING);
@@ -37,9 +38,9 @@ public class ExtCommand {
                 })
                 .register();
 
-        new CommandAPICommand("ext")
-                .withPermission(PERM_OTHERS)
-                .withArguments(Args.playerArg("target"))
+        new Cmd("ext")
+                .permission(PERM_OTHERS)
+                .arguments(Args.playerArg("target"))
                 .executes((sender, args) -> {
                     String name = (String) args.get("target");
                     Player target = Bukkit.getPlayerExact(name);
@@ -47,18 +48,20 @@ public class ExtCommand {
                         plugin.msg().send(sender, LangKey.PLAYER_NOT_FOUND, "player", name);
                         return;
                     }
+                    Tasks.forPlayer(plugin, target, () -> {
 
-                    if (target.getFireTicks() <= 0) {
-                        plugin.msg().send(sender, LangKey.EXT_NOT_BURNING);
-                        return;
-                    }
+                        if (target.getFireTicks() <= 0) {
+                            plugin.msg().send(sender, LangKey.EXT_NOT_BURNING);
+                            return;
+                        }
 
-                    target.setFireTicks(0);
-                    plugin.msg().send(sender, LangKey.EXT_OTHER, "player", target.getName());
-                    plugin.msg().actionBar(target, LangKey.EXT_SUCCESS);
-                    plugin.msg().sound(target, Sound.BLOCK_FIRE_EXTINGUISH, 0.6f, 1.0f);
-                    plugin.msg().logAction(sender, "/ext", "player", target.getName());
-                    if (sender instanceof Player p) plugin.stats().increment(p, "ext");
+                        target.setFireTicks(0);
+                        plugin.msg().send(sender, LangKey.EXT_OTHER, "player", target.getName());
+                        plugin.msg().actionBar(target, LangKey.EXT_SUCCESS);
+                        plugin.msg().sound(target, Sound.BLOCK_FIRE_EXTINGUISH, 0.6f, 1.0f);
+                        plugin.msg().logAction(sender, "/ext", "player", target.getName());
+                        if (sender instanceof Player p) plugin.stats().increment(p, "ext");
+                    });
                 })
                 .register();
     }

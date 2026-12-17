@@ -1,17 +1,17 @@
 package ru.terracraft.core.command.impl;
 
-import dev.jorel.commandapi.CommandAPICommand;
-import dev.jorel.commandapi.arguments.IntegerArgument;
-import dev.jorel.commandapi.arguments.MultiLiteralArgument;
 import org.bukkit.Bukkit;
 import org.bukkit.Sound;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
 import ru.terracraft.core.TerraCorePlugin;
+import ru.terracraft.core.util.Tasks;
 import ru.terracraft.core.command.util.Args;
 import ru.terracraft.core.config.AdminToolsConfig;
 import ru.terracraft.core.lang.LangKey;
+import ru.terracraft.core.command.core.Cmd;
+import ru.terracraft.core.command.core.Arg;
 
 public class SpeedCommand {
 
@@ -25,21 +25,21 @@ public class SpeedCommand {
     }
 
     public void register() {
-        new CommandAPICommand("speed")
-                .withPermission(PERM_SELF)
-                .withArguments(new IntegerArgument("level", 0, 10))
-                .withOptionalArguments(new MultiLiteralArgument("mode", "walk", "fly"))
+        new Cmd("speed")
+                .permission(PERM_SELF)
+                .arguments(Arg.integer("level", 0, 10))
+                .optional(Arg.literals("mode", "walk", "fly"))
                 .executesPlayer((player, args) -> {
                     int level = (int) args.get("level");
-                    String mode = (String) args.getOrDefault("mode", "walk");
+                    String mode = args.getOrDefault("mode", "walk");
                     apply(player, player, level, mode);
                 })
                 .register();
 
-        new CommandAPICommand("speed")
-                .withPermission(PERM_OTHERS)
-                .withArguments(new IntegerArgument("level", 0, 10))
-                .withArguments(Args.playerArg("target"))
+        new Cmd("speed")
+                .permission(PERM_OTHERS)
+                .arguments(Arg.integer("level", 0, 10))
+                .arguments(Args.playerArg("target"))
                 .executes((sender, args) -> {
                     String name = (String) args.get("target");
                     Player target = Bukkit.getPlayerExact(name);
@@ -47,16 +47,18 @@ public class SpeedCommand {
                         plugin.msg().send(sender, LangKey.PLAYER_NOT_FOUND, "player", name);
                         return;
                     }
-                    int level = (int) args.get("level");
-                    apply(sender, target, level, "walk");
+                    Tasks.forPlayer(plugin, target, () -> {
+                        int level = (int) args.get("level");
+                        apply(sender, target, level, "walk");
+                    });
                 })
                 .register();
 
-        new CommandAPICommand("speed")
-                .withPermission(PERM_OTHERS)
-                .withArguments(new IntegerArgument("level", 0, 10))
-                .withArguments(new MultiLiteralArgument("mode", "walk", "fly"))
-                .withArguments(Args.playerArg("target"))
+        new Cmd("speed")
+                .permission(PERM_OTHERS)
+                .arguments(Arg.integer("level", 0, 10))
+                .arguments(Arg.literals("mode", "walk", "fly"))
+                .arguments(Args.playerArg("target"))
                 .executes((sender, args) -> {
                     String name = (String) args.get("target");
                     Player target = Bukkit.getPlayerExact(name);
@@ -64,9 +66,11 @@ public class SpeedCommand {
                         plugin.msg().send(sender, LangKey.PLAYER_NOT_FOUND, "player", name);
                         return;
                     }
-                    int level = (int) args.get("level");
-                    String mode = (String) args.get("mode");
-                    apply(sender, target, level, mode);
+                    Tasks.forPlayer(plugin, target, () -> {
+                        int level = (int) args.get("level");
+                        String mode = (String) args.get("mode");
+                        apply(sender, target, level, mode);
+                    });
                 })
                 .register();
     }

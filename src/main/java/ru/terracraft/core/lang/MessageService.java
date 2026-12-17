@@ -1,26 +1,31 @@
 package ru.terracraft.core.lang;
 
+import io.papermc.paper.dialog.Dialog;
+import io.papermc.paper.registry.data.dialog.ActionButton;
+import io.papermc.paper.registry.data.dialog.DialogBase;
+import io.papermc.paper.registry.data.dialog.action.DialogAction;
+import io.papermc.paper.registry.data.dialog.type.DialogType;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.event.ClickEvent;
 import net.kyori.adventure.text.event.HoverEvent;
 import net.kyori.adventure.text.minimessage.MiniMessage;
-import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
-import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
 import net.kyori.adventure.title.Title;
-import org.bukkit.Bukkit;
 import org.bukkit.Sound;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import ru.terracraft.core.TerraCorePlugin;
+import ru.terracraft.core.util.Tasks;
 
-import java.time.Duration;
-import java.util.Locale;
+import module java.base;
 
 public class MessageService {
 
     private static final MiniMessage MM = MiniMessage.miniMessage();
+
+    /** Ширина кнопок в нативном диалоге подтверждения. */
+    private static final int DIALOG_BUTTON_WIDTH = 100;
 
     private final TerraCorePlugin plugin;
     private final LangManager lang;
@@ -38,7 +43,7 @@ public class MessageService {
         if (body == null || body.isEmpty()) return;
 
         String prefix = lang.raw(locale, LangKey.PREFIX);
-        Component msg = MM.deserialize((prefix == null ? "" : prefix) + body, resolver(kv));
+        Component msg = MM.deserialize((prefix == null ? "" : prefix) + body, Placeholders.of(kv));
 
         runOnMainThread(() -> sender.sendMessage(msg));
     }
@@ -48,14 +53,14 @@ public class MessageService {
         String raw = lang.raw(locale, key);
         if (raw == null || raw.isEmpty()) return;
 
-        Component msg = MM.deserialize(raw, resolver(kv));
+        Component msg = MM.deserialize(raw, Placeholders.of(kv));
         runOnMainThread(() -> sender.sendMessage(msg));
     }
 
     public @NotNull Component component(@NotNull Player player, @NotNull LangKey key, Object... kv) {
         String raw = lang.raw(player.locale(), key);
         if (raw == null) raw = "<red>?" + key.path() + "?";
-        return MM.deserialize(raw, resolver(kv));
+        return MM.deserialize(raw, Placeholders.of(kv));
     }
 
     /**
@@ -71,7 +76,7 @@ public class MessageService {
         Locale locale = localeOf(sender);
         String raw = lang.raw(locale, key);
         if (raw == null) raw = "<red>?" + key.path() + "?";
-        return MM.deserialize(raw, resolver(kv));
+        return MM.deserialize(raw, Placeholders.of(kv));
     }
 
     public @NotNull Component componentPrefixed(@NotNull Player player, @NotNull LangKey key, Object... kv) {
@@ -102,7 +107,7 @@ public class MessageService {
         String body = lang.raw(locale, key);
         if (body == null || body.isEmpty()) return;
 
-        Component msg = MM.deserialize(body, resolver(kv));
+        Component msg = MM.deserialize(body, Placeholders.of(kv));
         runOnMainThread(() -> player.sendActionBar(msg));
     }
 
@@ -126,10 +131,10 @@ public class MessageService {
         String rawTitle = lang.raw(player.locale(), titleKey);
         String rawSub   = subtitleKey == null ? null : lang.raw(player.locale(), subtitleKey);
 
-        Component title = MM.deserialize(rawTitle == null ? "" : rawTitle, resolver(kv));
+        Component title = MM.deserialize(rawTitle == null ? "" : rawTitle, Placeholders.of(kv));
         Component subtitle = rawSub == null
                 ? Component.empty()
-                : MM.deserialize(rawSub, resolver(kv));
+                : MM.deserialize(rawSub, Placeholders.of(kv));
 
         runOnMainThread(() -> player.showTitle(Title.title(title, subtitle,
                 Title.Times.times(
@@ -140,6 +145,10 @@ public class MessageService {
 
     // ============ Confirm ============
 
+    /**
+     * Подтверждение действия: нативный экран диалога Paper 26.2
+     * ({@link Dialog}), а если он недоступен — кликабельные кнопки в чате.
+     */
     public void confirm(@NotNull Player player,
                         @NotNull LangKey titleKey,
                         @NotNull String confirmCmd,
@@ -168,15 +177,30 @@ public class MessageService {
         if (rawNo == null)  rawNo  = "<red><bold>[✘ Нет]</bold></red>";
         // hover'ы — опциональные, без fallback (пустая строка — валидно)
 
-        Component header = MM.deserialize(rawHeader, resolver(kv));
-        Component yes = MM.deserialize(rawYes)
-                .hoverEvent(HoverEvent.showText(
-                        MM.deserialize(rawYesH == null ? "" : rawYesH)))
-                .clickEvent(ClickEvent.runCommand(confirmCmd));
-        Component no = MM.deserialize(rawNo)
-                .hoverEvent(HoverEvent.showText(
-                        MM.deserialize(rawNoH == null ? "" : rawNoH)))
-                .clickEvent(ClickEvent.runCommand(cancelCmd));
+        Component header = MM.deserialize(rawHeader, Placeholders.of(kv));
+        Component yesLabel = MM.deserialize(rawYes);
+        Component noLabel  = MM.deserialize(rawNo);
+        Component yesHover = MM.deserialize(rawYesH == null ? "" : rawYesH);
+        Component noHover  = MM.deserialize(rawNoH == null ? "" : rawNoH);
+
+        String yesCommand = asCommand(confirmCmd);
+        String noCommand  = asCommand(cancelCmd);
+
+        // 1) Нативный диалог (Paper 1.21.6+ / 26.2)
+        Dialog dialog = createConfirmDialog(header, yesLabel, yesHover, noLabel, noHover,
+                yesCommand, noCommand);
+        if (dialog != null) {
+            runOnMainThread(() -> player.showDialog(dialog));
+            return;
+        }
+
+        // 2) Fallback — кнопки в чате
+        Component yes = yesLabel
+                .hoverEvent(HoverEvent.showText(yesHover))
+                .clickEvent(ClickEvent.runCommand(yesCommand));
+        Component no = noLabel
+                .hoverEvent(HoverEvent.showText(noHover))
+                .clickEvent(ClickEvent.runCommand(noCommand));
 
         Component line = Component.text()
                 .append(header)
@@ -187,6 +211,35 @@ public class MessageService {
                 .build();
 
         runOnMainThread(() -> player.sendMessage(line));
+    }
+
+    private @Nullable Dialog createConfirmDialog(@NotNull Component header,
+                                                 @NotNull Component yesLabel,
+                                                 @NotNull Component yesHover,
+                                                 @NotNull Component noLabel,
+                                                 @NotNull Component noHover,
+                                                 @NotNull String yesCommand,
+                                                 @NotNull String noCommand) {
+        try {
+            return Dialog.create(factory -> factory.empty()
+                    .base(DialogBase.builder(header)
+                            .canCloseWithEscape(true)
+                            .afterAction(DialogBase.DialogAfterAction.CLOSE)
+                            .build())
+                    .type(DialogType.confirmation(
+                            ActionButton.create(yesLabel, yesHover, DIALOG_BUTTON_WIDTH,
+                                    DialogAction.staticAction(ClickEvent.runCommand(yesCommand))),
+                            ActionButton.create(noLabel, noHover, DIALOG_BUTTON_WIDTH,
+                                    DialogAction.staticAction(ClickEvent.runCommand(noCommand)))
+                    )));
+        } catch (Throwable t) {
+            plugin.getLogger().warning("Не удалось создать Dialog: " + t);
+            return null;
+        }
+    }
+
+    private static @NotNull String asCommand(@NotNull String cmd) {
+        return cmd.startsWith("/") ? cmd : "/" + cmd;
     }
 
     public void hint(@NotNull Player player, @NotNull LangKey key) {
@@ -201,38 +254,11 @@ public class MessageService {
     // ============ Внутреннее ============
 
     private void runOnMainThread(@NotNull Runnable task) {
-        if (Bukkit.isPrimaryThread()) {
-            task.run();
-        } else {
-            Bukkit.getScheduler().runTask(plugin, task);
-        }
+        Tasks.sync(plugin, task);
     }
 
     private @NotNull Locale localeOf(@NotNull CommandSender sender) {
         return (sender instanceof Player p) ? p.locale() : Locale.US;
-    }
-
-    /**
-     * Резолвер плейсхолдеров. Поддерживает как строки, так и {@link Component}
-     * (для {@code Component.translatable(...)} — имена предметов/сущностей).
-     */
-    private @NotNull TagResolver resolver(Object... kv) {
-        if (kv.length == 0) return TagResolver.empty();
-        if (kv.length % 2 != 0) {
-            throw new IllegalArgumentException("Ожидается чётное число аргументов key/value, получено: " + kv.length);
-        }
-        TagResolver.Builder b = TagResolver.builder();
-        for (int i = 0; i < kv.length; i += 2) {
-            String name = String.valueOf(kv[i]);
-            Object value = kv[i + 1];
-
-            if (value instanceof Component c) {
-                b.resolver(Placeholder.component(name, c));
-            } else {
-                b.resolver(Placeholder.parsed(name, String.valueOf(value)));
-            }
-        }
-        return b.build();
     }
 
     // ============ Логирование ============

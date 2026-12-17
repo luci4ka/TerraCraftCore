@@ -1,8 +1,5 @@
 package ru.terracraft.core.command.impl;
 
-import dev.jorel.commandapi.CommandAPICommand;
-import dev.jorel.commandapi.arguments.GreedyStringArgument;
-import dev.jorel.commandapi.executors.PlayerCommandExecutor;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Material;
 import org.bukkit.Sound;
@@ -13,6 +10,8 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import ru.terracraft.core.TerraCorePlugin;
 import ru.terracraft.core.lang.LangKey;
+import ru.terracraft.core.command.core.Cmd;
+import ru.terracraft.core.command.core.Arg;
 
 /**
  * /itemname <имя>     — установить имя предмету в руке (MiniMessage)
@@ -31,12 +30,12 @@ public class ItemNameCommand {
     }
 
     public void register() {
-        new CommandAPICommand("itemname")
-                .withAliases("rename", "itemrename")
-                .withPermission(PERM)
-                .withSubcommand(new CommandAPICommand("reset")
-                        .executesPlayer((PlayerCommandExecutor) (player, args) -> reset(player)))
-                .withArguments(new GreedyStringArgument("name"))
+        new Cmd("itemname")
+                .aliases("rename", "itemrename")
+                .permission(PERM)
+                .subcommand(new Cmd("reset")
+                        .executesPlayer((player, args) -> reset(player)))
+                .arguments(Arg.greedy("name"))
                 .executesPlayer((player, args) -> {
                     String raw = (String) args.get("name");
                     if (raw == null || raw.isBlank()) {

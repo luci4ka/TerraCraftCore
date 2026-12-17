@@ -1,6 +1,5 @@
 package ru.terracraft.core.command.impl;
 
-import dev.jorel.commandapi.CommandAPICommand;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Bukkit;
@@ -9,9 +8,9 @@ import org.jetbrains.annotations.NotNull;
 import ru.terracraft.core.TerraCorePlugin;
 import ru.terracraft.core.lang.LangManager;
 import ru.terracraft.core.lang.LangKey;
+import ru.terracraft.core.command.core.Cmd;
 
-import java.util.List;
-import java.util.Locale;
+import module java.base;
 
 /**
  * /terracore <reload|info|lang>
@@ -32,11 +31,11 @@ public class TerraCoreCommand {
     }
 
     public void register() {
-        new CommandAPICommand("terracore")
-                .withAliases("tc", "terra")
-                .withPermission(PERM_USE)
-                .withSubcommand(new CommandAPICommand("reload")
-                        .withPermission(PERM_RELOAD)
+        new Cmd("terracore")
+                .aliases("tc", "terra")
+                .permission(PERM_USE)
+                .subcommand(new Cmd("reload")
+                        .permission(PERM_RELOAD)
                         .executes((sender, args) -> {
                             try {
                                 plugin.reloadAll();
@@ -50,11 +49,11 @@ public class TerraCoreCommand {
                                 plugin.getLogger().warning("Ошибка reload: " + e.getMessage());
                             }
                         }))
-                .withSubcommand(new CommandAPICommand("info")
-                        .withPermission(PERM_INFO)
+                .subcommand(new Cmd("info")
+                        .permission(PERM_INFO)
                         .executes((sender, args) -> {
                             String version = plugin.getPluginMeta().getVersion();
-                            String server  = Bukkit.getName() + " " + Bukkit.getVersion();
+                            String server  = serverName();
                             String authors = String.join(", ",
                                     plugin.getPluginMeta().getAuthors());
 
@@ -64,12 +63,23 @@ public class TerraCoreCommand {
                             plugin.msg().sendRaw(sender, LangKey.INFO_AUTHORS, "value", authors);
                             plugin.msg().sendRaw(sender, LangKey.INFO_HEADER);
                         }))
-                .withSubcommand(new CommandAPICommand("lang")
-                        .withPermission(PERM_LANG)
+                .subcommand(new Cmd("lang")
+                        .permission(PERM_LANG)
                         .executes((sender, args) -> {
                             showLang(sender);
                         }))
                 .register();
+    }
+
+    /** Имя сервера через современный ServerBuildInfo (fallback — Bukkit). */
+    private @NotNull String serverName() {
+        try {
+            var info = io.papermc.paper.ServerBuildInfo.buildInfo();
+            return info.brandName() + " " + info.asString(
+                    io.papermc.paper.ServerBuildInfo.StringRepresentation.VERSION_FULL);
+        } catch (Throwable _) {
+            return Bukkit.getName() + " " + Bukkit.getVersion();
+        }
     }
 
     // ============ /tc lang ============

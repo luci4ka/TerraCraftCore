@@ -1,14 +1,15 @@
 package ru.terracraft.core.command.impl;
 
-import dev.jorel.commandapi.CommandAPICommand;
 import org.bukkit.Bukkit;
 import org.bukkit.Sound;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
 import ru.terracraft.core.TerraCorePlugin;
+import ru.terracraft.core.util.Tasks;
 import ru.terracraft.core.command.util.Args;
 import ru.terracraft.core.config.CommandKey;
 import ru.terracraft.core.lang.LangKey;
+import ru.terracraft.core.command.core.Cmd;
 
 public class EnderchestCommand {
 
@@ -22,9 +23,9 @@ public class EnderchestCommand {
     }
 
     public void register() {
-        new CommandAPICommand("enderchest")
-                .withAliases("ec", "echest")
-                .withPermission(PERM_SELF)
+        new Cmd("enderchest")
+                .aliases("ec", "echest")
+                .permission(PERM_SELF)
                 .executesPlayer((player, args) -> {
                     if (isWorldDisabled(player)) {
                         plugin.msg().send(player, LangKey.ENDERCHEST_DISABLED_WORLD);
@@ -38,10 +39,10 @@ public class EnderchestCommand {
                 })
                 .register();
 
-        new CommandAPICommand("enderchest")
-                .withAliases("ec", "echest")
-                .withPermission(PERM_OTHERS)
-                .withArguments(Args.playerArg("target"))
+        new Cmd("enderchest")
+                .aliases("ec", "echest")
+                .permission(PERM_OTHERS)
+                .arguments(Args.playerArg("target"))
                 .executesPlayer((player, args) -> {
                     String name = (String) args.get("target");
                     Player target = Bukkit.getPlayerExact(name);
@@ -49,25 +50,27 @@ public class EnderchestCommand {
                         plugin.msg().send(player, LangKey.PLAYER_NOT_FOUND, "player", name);
                         return;
                     }
-                    if (isWorldDisabled(target)) {
-                        plugin.msg().send(player, LangKey.ENDERCHEST_DISABLED_WORLD);
-                        return;
-                    }
-                    if (!plugin.cooldowns().check(player, CommandKey.ENDERCHEST)) return;
+                    Tasks.forPlayer(plugin, target, () -> {
+                        if (isWorldDisabled(target)) {
+                            plugin.msg().send(player, LangKey.ENDERCHEST_DISABLED_WORLD);
+                            return;
+                        }
+                        if (!plugin.cooldowns().check(player, CommandKey.ENDERCHEST)) return;
 
-                    player.openInventory(target.getEnderChest());
+                        player.openInventory(target.getEnderChest());
 
-                    plugin.msg().actionBar(player, LangKey.ENDERCHEST_OPENED_OTHER,
-                            "player", target.getName());
+                        plugin.msg().actionBar(player, LangKey.ENDERCHEST_OPENED_OTHER,
+                                "player", target.getName());
 
-                    if (!target.equals(player)) {
-                        plugin.msg().actionBar(target, LangKey.ENDERCHEST_OPENED_FOR_TARGET,
-                                "player", player.getName());
-                        plugin.msg().sound(target, Sound.BLOCK_ENDER_CHEST_OPEN, 0.5f, 1.2f);
-                    }
+                        if (!target.equals(player)) {
+                            plugin.msg().actionBar(target, LangKey.ENDERCHEST_OPENED_FOR_TARGET,
+                                    "player", player.getName());
+                            plugin.msg().sound(target, Sound.BLOCK_ENDER_CHEST_OPEN, 0.5f, 1.2f);
+                        }
 
-                    plugin.msg().logAction(player, "/enderchest",
-                            "target", target.getName());
+                        plugin.msg().logAction(player, "/enderchest",
+                                "target", target.getName());
+                    });
                 })
                 .register();
     }

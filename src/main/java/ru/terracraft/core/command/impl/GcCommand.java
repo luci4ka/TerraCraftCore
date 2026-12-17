@@ -1,15 +1,12 @@
 package ru.terracraft.core.command.impl;
 
-import dev.jorel.commandapi.CommandAPICommand;
-import org.bukkit.Bukkit;
-import org.bukkit.World;
-import org.bukkit.entity.Entity;
 import org.jetbrains.annotations.NotNull;
 import ru.terracraft.core.TerraCorePlugin;
 import ru.terracraft.core.lang.LangKey;
+import ru.terracraft.core.util.ServerMetrics;
+import ru.terracraft.core.command.core.Cmd;
 
-import java.time.Duration;
-import java.util.Locale;
+import module java.base;
 
 /**
  * /gc — TPS, память, чанки, сущности, аптайм.
@@ -33,39 +30,27 @@ public class GcCommand {
     }
 
     public void register() {
-        new CommandAPICommand("gc")
-                .withAliases("lag", "tps", "mem")
-                .withPermission(PERM)
+        new Cmd("gc")
+                .aliases("lag", "tps", "mem")
+                .permission(PERM)
                 .executes((sender, args) -> {
                     Locale locale = senderLocale(sender);
 
-                    // === TPS ===
-                    double[] tps = Bukkit.getServer().getTPS();
+                    // === Снимок метрик (чанки/сущности — из 5-секундного кэша) ===
+                    ServerMetrics.Snapshot snap = ServerMetrics.snapshot();
                     String tpsStr = String.format(Locale.ROOT, "%.2f, %.2f, %.2f",
-                            tps[0], tps[1], tps[2]);
-                    LangKey tpsKey = pickTpsKey(tps[0]);
+                            snap.tps1(), snap.tps5(), snap.tps15());
+                    LangKey tpsKey = pickTpsKey(snap.tps1());
 
                     // === Память ===
-                    Runtime rt = Runtime.getRuntime();
-                    long usedMb = (rt.totalMemory() - rt.freeMemory()) / 1024 / 1024;
-                    long maxMb  = rt.maxMemory() / 1024 / 1024;
-                    int percent = maxMb > 0 ? (int) Math.round(usedMb * 100.0 / maxMb) : 0;
-
                     String mb = raw(locale, LangKey.GC_MB);
-                    String usedStr = usedMb + " " + mb;
-                    String maxStr  = maxMb + " " + mb;
+                    String usedStr = snap.usedMb() + " " + mb;
+                    String maxStr  = snap.maxMb() + " " + mb;
+                    int percent = snap.memoryPercent();
 
-                    // === Чанки ===
-                    int chunks = 0;
-                    for (World w : Bukkit.getWorlds()) {
-                        chunks += w.getLoadedChunks().length;
-                    }
-
-                    // === Сущности ===
-                    int entities = 0;
-                    for (World w : Bukkit.getWorlds()) {
-                        entities += w.getEntities().size();
-                    }
+                    // === Чанки / сущности ===
+                    int chunks = snap.chunks();
+                    int entities = snap.entities();
 
                     // === Аптайм ===
                     long uptimeMs = System.currentTimeMillis() - plugin.getStartTime();

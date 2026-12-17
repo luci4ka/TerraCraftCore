@@ -7,9 +7,7 @@ import org.jetbrains.annotations.Nullable;
 import ru.terracraft.core.TerraCorePlugin;
 import ru.terracraft.core.config.CommandKey;
 
-import java.util.Locale;
-import java.util.Set;
-import java.util.UUID;
+import module java.base;
 
 public final class TerraCoreAPIImpl implements TerraCoreAPI {
 
@@ -118,6 +116,11 @@ public final class TerraCoreAPIImpl implements TerraCoreAPI {
     @Override
     public @Nullable String gamemode(@NotNull UUID uuid) {
         return plugin.gamemodes().getSavedGamemode(uuid);
+    }
+
+    @Override
+    public @NotNull CompletableFuture<String> gamemodeAsync(@NotNull UUID uuid) {
+        return plugin.gamemodes().getSavedGamemodeAsync(uuid);
     }
 
     // ============ Bukkit-данные ============

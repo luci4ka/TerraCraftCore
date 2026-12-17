@@ -1,13 +1,14 @@
 package ru.terracraft.core.command.impl;
 
-import dev.jorel.commandapi.CommandAPICommand;
 import org.bukkit.Bukkit;
 import org.bukkit.Sound;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
 import ru.terracraft.core.TerraCorePlugin;
+import ru.terracraft.core.util.Tasks;
 import ru.terracraft.core.command.util.Args;
 import ru.terracraft.core.lang.LangKey;
+import ru.terracraft.core.command.core.Cmd;
 
 public class GodCommand {
 
@@ -21,9 +22,9 @@ public class GodCommand {
     }
 
     public void register() {
-        new CommandAPICommand("god")
-                .withAliases("godmode", "invul")
-                .withPermission(PERM_SELF)
+        new Cmd("god")
+                .aliases("godmode", "invul")
+                .permission(PERM_SELF)
                 .executesPlayer((player, args) -> {
                     boolean nowOn = plugin.gods().toggle(player);
                     plugin.msg().actionBar(player,
@@ -38,9 +39,9 @@ public class GodCommand {
                 })
                 .register();
 
-        new CommandAPICommand("god")
-                .withPermission(PERM_OTHERS)
-                .withArguments(Args.playerArg("target"))
+        new Cmd("god")
+                .permission(PERM_OTHERS)
+                .arguments(Args.playerArg("target"))
                 .executes((sender, args) -> {
                     String name = (String) args.get("target");
                     Player target = Bukkit.getPlayerExact(name);
@@ -48,23 +49,25 @@ public class GodCommand {
                         plugin.msg().send(sender, LangKey.PLAYER_NOT_FOUND, "player", name);
                         return;
                     }
+                    Tasks.forPlayer(plugin, target, () -> {
 
-                    boolean nowOn = plugin.gods().toggle(target);
-                    plugin.msg().send(sender,
-                            nowOn ? LangKey.GOD_ENABLED_OTHER : LangKey.GOD_DISABLED_OTHER,
-                            "player", target.getName());
+                        boolean nowOn = plugin.gods().toggle(target);
+                        plugin.msg().send(sender,
+                                nowOn ? LangKey.GOD_ENABLED_OTHER : LangKey.GOD_DISABLED_OTHER,
+                                "player", target.getName());
 
-                    if (!target.equals(sender)) {
-                        plugin.msg().actionBar(target,
-                                nowOn ? LangKey.GOD_RECEIVED_ENABLED : LangKey.GOD_RECEIVED_DISABLED);
-                        plugin.msg().sound(target,
-                                nowOn ? Sound.BLOCK_BEACON_ACTIVATE : Sound.BLOCK_BEACON_DEACTIVATE,
-                                0.7f, 1.0f);
-                    }
-                    plugin.msg().logAction(sender, "/god",
-                            "player", target.getName(),
-                            "state", nowOn ? "on" : "off");
-                    if (sender instanceof Player p) plugin.stats().increment(p, "god");
+                        if (!target.equals(sender)) {
+                            plugin.msg().actionBar(target,
+                                    nowOn ? LangKey.GOD_RECEIVED_ENABLED : LangKey.GOD_RECEIVED_DISABLED);
+                            plugin.msg().sound(target,
+                                    nowOn ? Sound.BLOCK_BEACON_ACTIVATE : Sound.BLOCK_BEACON_DEACTIVATE,
+                                    0.7f, 1.0f);
+                        }
+                        plugin.msg().logAction(sender, "/god",
+                                "player", target.getName(),
+                                "state", nowOn ? "on" : "off");
+                        if (sender instanceof Player p) plugin.stats().increment(p, "god");
+                    });
                 })
                 .register();
     }

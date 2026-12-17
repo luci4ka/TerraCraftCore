@@ -1,8 +1,5 @@
 package ru.terracraft.core.command.impl;
 
-import dev.jorel.commandapi.CommandAPICommand;
-import dev.jorel.commandapi.arguments.GreedyStringArgument;
-import dev.jorel.commandapi.arguments.IntegerArgument;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Material;
 import org.bukkit.Sound;
@@ -13,9 +10,10 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import ru.terracraft.core.TerraCorePlugin;
 import ru.terracraft.core.lang.LangKey;
+import ru.terracraft.core.command.core.Arg;
+import ru.terracraft.core.command.core.Cmd;
 
-import java.util.ArrayList;
-import java.util.List;
+import module java.base;
 
 /**
  * /itemlore add|set|remove|clear|list
@@ -33,10 +31,10 @@ public class ItemLoreCommand {
     }
 
     public void register() {
-        new CommandAPICommand("itemlore")
-                .withPermission(PERM)
-                .withSubcommand(new CommandAPICommand("add")
-                        .withArguments(new GreedyStringArgument("line"))
+        new Cmd("itemlore")
+                .permission(PERM)
+                .subcommand(new Cmd("add")
+                        .arguments(Arg.greedy("line"))
                         .executesPlayer((player, args) -> {
                             ItemStack item = handItem(player);
                             if (item == null) return;
@@ -54,9 +52,9 @@ public class ItemLoreCommand {
                             plugin.msg().send(player, LangKey.ITEMLORE_ADDED);
                             plugin.msg().sound(player, Sound.BLOCK_ANVIL_USE, 0.5f, 1.2f);
                         }))
-                .withSubcommand(new CommandAPICommand("set")
-                        .withArguments(new IntegerArgument("line", 1, 100))
-                        .withArguments(new GreedyStringArgument("text"))
+                .subcommand(new Cmd("set")
+                        .arguments(Arg.integer("line", 1, 100))
+                        .arguments(Arg.greedy("text"))
                         .executesPlayer((player, args) -> {
                             ItemStack item = handItem(player);
                             if (item == null) return;
@@ -81,8 +79,8 @@ public class ItemLoreCommand {
                             plugin.msg().send(player, LangKey.ITEMLORE_ADDED);
                             plugin.msg().sound(player, Sound.BLOCK_ANVIL_USE, 0.5f, 1.2f);
                         }))
-                .withSubcommand(new CommandAPICommand("remove")
-                        .withArguments(new IntegerArgument("line", 1, 100))
+                .subcommand(new Cmd("remove")
+                        .arguments(Arg.integer("line", 1, 100))
                         .executesPlayer((player, args) -> {
                             ItemStack item = handItem(player);
                             if (item == null) return;
@@ -106,7 +104,7 @@ public class ItemLoreCommand {
                             plugin.msg().send(player, LangKey.ITEMLORE_CLEARED);
                             plugin.msg().sound(player, Sound.BLOCK_ANVIL_USE, 0.5f, 1.0f);
                         }))
-                .withSubcommand(new CommandAPICommand("clear")
+                .subcommand(new Cmd("clear")
                         .executesPlayer((player, args) -> {
                             ItemStack item = handItem(player);
                             if (item == null) return;
@@ -120,7 +118,7 @@ public class ItemLoreCommand {
                             plugin.msg().send(player, LangKey.ITEMLORE_CLEARED);
                             plugin.msg().sound(player, Sound.BLOCK_ANVIL_USE, 0.5f, 1.0f);
                         }))
-                .withSubcommand(new CommandAPICommand("list")
+                .subcommand(new Cmd("list")
                         .executesPlayer((player, args) -> {
                             ItemStack item = handItem(player);
                             if (item == null) return;

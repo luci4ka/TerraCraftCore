@@ -10,13 +10,90 @@
 ## [Unreleased]
 
 ### Added
-- (пусто — все изменения вошли в 1.0.3)
+- (пусто)
 
 ### Changed
 - (пусто)
 
 ### Fixed
 - (пусто)
+
+---
+
+## [1.1.0] — 2026-12-17
+
+### Added
+- **Нативные команды (Paper Brigadier)**: команды переведены с CommandAPI на `LifecycleEvents.COMMANDS`
+  и внутренний каркас `Cmd`/`Arg`/`CmdArgs`; CommandAPI удалён из зависимостей и `paper-plugin.yml`.
+  Одинаковые корни (`/heal`, `/time`, `/vanish`, ...) сливаются в одно дерево; права — Brigadier `requires`;
+  добавлен ключ локализации `player.only`.
+- **Folia**: `folia-supported: true`; действия над игроками — через `EntityScheduler` (`Tasks.forPlayer`),
+  мутации миров (`/time`, `/weather`) — через глобальный регион, vanish-видимость — в потоках зрителей,
+  `/near` читает позиции в потоках игроков, `/gc`-обход миров отключён на Folia.
+- **`TreeCommand`**: вместо устаревшего `World#generateTree` — ванильный `/place feature`
+  (22 типа деревьев/грибов, включая cherry, mangrove, pale_oak, crimson/warped).
+- **Фоновая миграция БД**: `StorageManager.attach(SQLManager)` запускает DDL на виртуальных потоках;
+  все `queryAsync`/`updateAsync` автоматически ждут её (`ready`-future), синхронные API-пути — `sqlReadyOrNull()`.
+- **`TerraCoreAPI#gamemodeAsync(UUID)`** — асинхронное чтение сохранённого GameMode (память → БД).
+- **`ServerMetrics`** — общий кэш серверных метрик (TPS/память/чанки/сущности, TTL 5 c) для `/gc` и PAPI.
+- **`PlaceholderHookTest`** + `me.clip:placeholderapi` в тестовых зависимостях (41 тест в наборе).
+- `paper-plugin.yml`: описания для всех 83 прав, комментарий о причине `folia-supported: false`.
+- `StorageManager.attach(...)` как тестовая точка подключения SQLManager (H2 и т.п.).
+- **Java 25 в коде**: `import module java.base;` (JEP 511) в 39 файлах, unnamed variables `_`
+  (JEP 456), `List.getFirst()` (SequencedCollection), `Files.writeString`, `Math.clamp`, `Locale.of`,
+  pattern matching / record patterns в `switch`.
+- **Виртуальные потоки для БД** (`Thread.ofVirtual().name("TerraCore-DB-", 0)`): блокирующие JDBC-вызовы
+  не занимают платформенные потоки; executor закрывается в `StorageManager#close()`.
+- **Paper 26.2 / Java 25**: сборка переведена на `paper-api:26.2.build.135-stable`, `api-version: '26.2'`,
+  MockBukkit `v26.2`, JUnit 6.1.3, `-Xlint:all` и `-parameters` в компиляторе.
+- Нативные диалоги подтверждения (`io.papermc.paper.dialog.Dialog`) для `/repair all`, `/heal`, `/feed`;
+  при недоступности — прежние кнопки в чате.
+- `TerraCoreAdminAPI#cacheAsync(...)` — асинхронное чтение офлайн-кэша.
+- Публичный `TerraCoreAPI` без изменений; добавлены тесты на менеджеры, кулдауны и плейсхолдеры.
+- bStats: кастомные графики (хранилище, команды, число локалей).
+- Секция `permissions:` в `paper-plugin.yml` (все ноды с `default: op`).
+
+### Changed
+- `PlaceholderHook` — `switch`-диспетчер вместо цепочки `if (key.equals(...))`; `/gc`-команда использует `ServerMetrics`.
+- `LangManager`: новые ключи локализации дописываются в конец файла (append-only) — комментарии пользователя сохраняются.
+- `StatsService`: upsert без deprecated `VALUES(col)` (портабельно, совместимо с H2 MySQL-режимом).
+- CI: `gradle/actions/setup-gradle@v4` в обоих workflow; Gradle wrapper обновлён до 9.4.1 (jar + distributionUrl).
+- **Планировщики**: `BukkitScheduler`/`BukkitRunnable` заменены на `GlobalRegionScheduler`,
+  `AsyncScheduler` и `EntityScheduler` (`Tasks`-хелпер). BossBar `/compass` привязан к сущности игрока,
+  задачи корректно отменяются в `onDisable`.
+- **Все обращения к БД — вне главного потока**: чтение состояний на входе (god/fly/gamemode/vanish/mail),
+  кулдауны (фоновый `preload`), почта, `/whois`, `/seen`, статистика. Запись идёт на пуле EasySQL.
+- `MailService#unreadCount` — неблокирующий кэш с TTL (важно для PAPI-плейсхолдеров).
+- `CooldownManager#remaining` больше не ходит в БД (память + фоновый preload).
+- Кэш `/gc`-метрик в PAPI (чанки/сущности — не чаще раза в 5 c и только в главном потоке).
+- `LangManager` парсит YAML через SnakeYAML (с откатом на построчный парсер), детерминированный
+  индекс локалей, единый статический `MiniMessage`.
+- `StartupBanner` и `/tc info` — Adventure-компоненты и `ServerBuildInfo` вместо ANSI-escape и `Bukkit.getVersion()`.
+- `SkullCommand` — Data Components (`CUSTOM_NAME`, `PROFILE`) вместо `SkullMeta#setOwningPlayer`.
+- `SpawnMobCommand` — `switch`-паттерны, `ThreadLocalRandom`, `Math.clamp`, изоляция ошибок спавна.
+- `/enchant` и `/give` читают лимиты из конфига на каждый вызов — `/tc reload` применяется сразу.
+- `AfkListener` троттлит обновление активности при движении (не чаще раза в секунду).
+
+### Fixed
+- `ServerMetrics`: при недоступном API TPS (тестовое окружение) возвращаются нейтральные 20.0 вместо исключения.
+- `MailService.forget(uuid)` вызывается при выходе игрока — кэш unread не растёт бесконечно.
+- Убраны неиспользуемые импорты (9 файлов).
+- **MiniMessage-инъекция**: строковые значения плейсхолдеров подставляются как `unparsed`
+  (текст писем `/mail`, имена, аргументы больше не могут внедрять `<click:...>` / `<hover:...>`).
+  Локализованные значения передаются как готовые `Component`.
+- Удалена мёртвая Bukkit-metadata `vanished` (пакет `org.bukkit.metadata` устарел в 26.2).
+- `PlayerCacheService#record` больше не читает состояние игрока из асинхронного потока
+  (снимок формируется в главном потоке).
+- Префикс таблиц из конфига валидируется (`[A-Za-z0-9_]{1,16}`) — защита от SQL-инъекции.
+- `VanishManager.toggle()` возвращает явное новое состояние; видимость применяется через
+  `restoreVisibility()` (без дублирования кода в `PlayerQuitListener`).
+- `StorageManager#close()` вызывается в `onDisable`, bStats корректно останавливается.
+
+### Deprecated / Removed
+- `GodManager/FlyManager/GamemodeManager/VanishManager#restore(Player)` (синхронные) —
+  заменены на `applyRestored(...)` с заранее загруженным значением.
+- `FlyManager#isFlying(Player)` (deprecated) — удалён, используйте `isFlying(UUID)`.
+- `VanishManager.VANISH_METADATA` — удалён.
 
 ---
 

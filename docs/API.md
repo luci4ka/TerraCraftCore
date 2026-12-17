@@ -99,7 +99,8 @@ boolean fly      = api.isFlying(uuid);
 boolean vanished = api.isVanished(uuid);
 boolean afk      = api.isAfk(uuid);
 
-String gamemode = api.gamemode(uuid);   // "SURVIVAL" / "CREATIVE" / ... / null
+String gamemode = api.gamemode(uuid);   // "SURVIVAL" / "CREATIVE" / ... / null (офлайн — блокирует)
+api.gamemodeAsync(uuid).thenAccept(gm -> { /* асинхронно, не блокирует */ });
 ```
 
 ### Bukkit-данные (только онлайн)
@@ -173,6 +174,9 @@ long firstJoin = admin.firstJoin(sender, uuid);
 long lastSeen  = admin.lastSeen(sender, uuid);
 
 PlayerSnapshot snap = admin.cache(sender, uuid);
+
+// Асинхронно (не блокирует игровой поток — читает БД на пуле EasySQL)
+admin.cacheAsync(sender, uuid).thenAccept(snapshot -> { /* ... */ });
 if (snap != null) {
     getLogger().info("Last seen at " + snap.lastX() + "," + snap.lastY()
                      + " in " + snap.lastWorld());

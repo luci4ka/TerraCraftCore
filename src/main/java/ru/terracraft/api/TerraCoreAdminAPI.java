@@ -5,7 +5,7 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import ru.terracraft.api.dto.PlayerSnapshot;
 
-import java.util.UUID;
+import module java.base;
 
 /**
  * Админский API TerraCore — доступ к чувствительным данным
@@ -50,6 +50,16 @@ public interface TerraCoreAdminAPI {
 
     // ============ Кэш игрока (from DB) ============
 
-    /** Данные офлайн-кэша (из БД). null — если нет прав / записи нет. */
+    /**
+     * Данные офлайн-кэша (память → БД). null — если нет прав / записи нет.
+     * Может блокировать поток при промахе кэша — для игрового потока
+     * используйте {@link #cacheAsync(CommandSender, UUID)}.
+     */
     @Nullable PlayerSnapshot cache(@NotNull CommandSender viewer, @NotNull UUID target);
+
+    /**
+     * Асинхронная версия {@link #cache(CommandSender, UUID)} — читает БД
+     * на пуле EasySQL. Для отсутствия прав возвращает {@code null}.
+     */
+    @NotNull CompletableFuture<PlayerSnapshot> cacheAsync(@NotNull CommandSender viewer, @NotNull UUID target);
 }

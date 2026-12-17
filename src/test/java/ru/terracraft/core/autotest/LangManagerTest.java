@@ -9,10 +9,15 @@ import ru.terracraft.core.TerraCorePlugin;
 import ru.terracraft.core.lang.LangKey;
 import ru.terracraft.core.lang.LangManager;
 
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Locale;
+import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 /**
@@ -38,7 +43,7 @@ class LangManagerTest {
 
     @Test
     void raw_ruRU_returnsRussianValue() {
-        String s = lang.raw(new Locale("ru", "RU"), LangKey.GOD_ENABLED_SELF);
+        String s = lang.raw(Locale.of("ru", "RU"), LangKey.GOD_ENABLED_SELF);
         assertNotNull(s);
         assertFalse(s.isEmpty());
     }
@@ -60,14 +65,14 @@ class LangManagerTest {
 
     @Test
     void raw_cisLocale_fallsBackToRussian() {
-        String s = lang.raw(new Locale("ru", "UA"), LangKey.GOD_ENABLED_SELF);
+        String s = lang.raw(Locale.of("ru", "UA"), LangKey.GOD_ENABLED_SELF);
         assertNotNull(s);
     }
 
     @Test
     void resolve_exactLocale_returnsSame() {
-        Locale resolved = lang.resolve(new Locale("ru", "RU"));
-        assertEquals(new Locale("ru", "RU"), resolved);
+        Locale resolved = lang.resolve(Locale.of("ru", "RU"));
+        assertEquals(Locale.of("ru", "RU"), resolved);
     }
 
     @Test
@@ -87,8 +92,28 @@ class LangManagerTest {
     @Test
     void allKeysPresent_inRuRU() {
         for (LangKey key : LangKey.values()) {
-            String s = lang.raw(new Locale("ru", "RU"), key);
+            String s = lang.raw(Locale.of("ru", "RU"), key);
             assertNotNull(s, "Отсутствует ключ в ru_RU: " + key.path());
         }
+    }
+
+    @Test
+    void appendOnly_preservesUserComments() throws Exception {
+        Path en = plugin.getDataFolder().toPath().resolve("lang").resolve("en_us.yml");
+        String original = Files.readString(en, StandardCharsets.UTF_8);
+
+        // Пользователь добавил комментарий и удалил один ключ
+        String edited = "# my custom comment\n" + original.lines()
+                .filter(l -> !l.startsWith("\"god.enabled.self\""))
+                .collect(Collectors.joining("\n"));
+        Files.writeString(en, edited, StandardCharsets.UTF_8);
+
+        lang.load();
+
+        String updated = Files.readString(en, StandardCharsets.UTF_8);
+        assertTrue(updated.startsWith("# my custom comment"), "комментарий пользователя сохранён");
+        assertTrue(updated.contains("added by TerraCore update"), "ключи дописаны в конец файла");
+        assertNotNull(lang.raw(Locale.US, LangKey.GOD_ENABLED_SELF),
+                "дописанный ключ должен загружаться");
     }
 }

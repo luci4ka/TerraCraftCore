@@ -6,11 +6,7 @@ import org.jetbrains.annotations.NotNull;
 import ru.terracraft.api.event.TerraAfkChangeEvent;
 import ru.terracraft.core.TerraCorePlugin;
 
-import java.util.Collections;
-import java.util.Map;
-import java.util.Set;
-import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
+import module java.base;
 
 /**
  * AFK-статус игроков.

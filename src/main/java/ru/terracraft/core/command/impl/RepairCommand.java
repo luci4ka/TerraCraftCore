@@ -1,7 +1,5 @@
 package ru.terracraft.core.command.impl;
 
-import dev.jorel.commandapi.CommandAPICommand;
-import dev.jorel.commandapi.arguments.LiteralArgument;
 import org.bukkit.Material;
 import org.bukkit.Sound;
 import org.bukkit.entity.Player;
@@ -14,6 +12,8 @@ import ru.terracraft.core.config.CommandKey;
 import ru.terracraft.core.lang.LangKey;
 
 import java.util.concurrent.ThreadLocalRandom;
+import ru.terracraft.core.command.core.Cmd;
+import ru.terracraft.core.command.core.Arg;
 
 /**
  * /repair          — починить предмет в руке
@@ -45,9 +45,9 @@ public class RepairCommand {
 
     public void register() {
         // ==== /repair ====
-        new CommandAPICommand("repair")
-                .withAliases("fix")
-                .withPermission(PERM)
+        new Cmd("repair")
+                .aliases("fix")
+                .permission(PERM)
                 .executesPlayer((player, args) -> {
                     if (!plugin.cooldowns().tryAcquire(player, CommandKey.REPAIR)) return;
 
@@ -97,9 +97,9 @@ public class RepairCommand {
                 .register();
 
         // ==== /repair all ====
-        new CommandAPICommand("repair")
-                .withPermission(PERM_ALL)
-                .withArguments(new LiteralArgument("all"))
+        new Cmd("repair")
+                .permission(PERM_ALL)
+                .arguments(Arg.literal("all"))
                 .executesPlayer((player, args) -> {
                     if (!plugin.cooldowns().tryAcquire(player, CommandKey.REPAIR)) return;
 
@@ -130,9 +130,9 @@ public class RepairCommand {
                 .register();
 
         // ==== /repair confirm ====
-        new CommandAPICommand("repair")
-                .withPermission(PERM_ALL)
-                .withArguments(new LiteralArgument("confirm"))
+        new Cmd("repair")
+                .permission(PERM_ALL)
+                .arguments(Arg.literal("confirm"))
                 .executesPlayer((player, args) -> {
                     if (!plugin.confirms().consume(player, ACTION_ALL)) {
                         plugin.msg().send(player, LangKey.CONFIRM_EXPIRED);
@@ -148,9 +148,9 @@ public class RepairCommand {
                 .register();
 
         // ==== /repair cancel ====
-        new CommandAPICommand("repair")
-                .withPermission(PERM_ALL)
-                .withArguments(new LiteralArgument("cancel"))
+        new Cmd("repair")
+                .permission(PERM_ALL)
+                .arguments(Arg.literal("cancel"))
                 .executesPlayer((player, args) -> {
                     plugin.confirms().cancel(player, ACTION_ALL);
                     plugin.msg().send(player, LangKey.CONFIRM_CANCELLED);

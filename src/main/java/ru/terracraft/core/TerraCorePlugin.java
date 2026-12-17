@@ -1,10 +1,11 @@
 package ru.terracraft.core;
 
+import io.papermc.paper.plugin.lifecycle.event.types.LifecycleEvents;
+import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
 import org.bstats.bukkit.Metrics;
-import org.bukkit.Bukkit;
+import org.bstats.charts.SimplePie;
 import org.bukkit.plugin.ServicePriority;
 import org.bukkit.plugin.java.JavaPlugin;
-import org.bukkit.scheduler.BukkitTask;
 import org.jetbrains.annotations.NotNull;
 import ru.terracraft.api.TerraCoreAPI;
 import ru.terracraft.api.TerraCoreAPIImpl;
@@ -26,6 +27,7 @@ import ru.terracraft.core.storage.StorageManager;
 import ru.terracraft.core.task.AfkTask;
 import ru.terracraft.core.task.VanishTask;
 import ru.terracraft.core.util.StartupBanner;
+import ru.terracraft.core.util.Tasks;
 
 public class TerraCorePlugin extends JavaPlugin {
 
@@ -53,8 +55,12 @@ public class TerraCorePlugin extends JavaPlugin {
 
     private VanishTask vanishTask;
     private AfkTask afkTask;
+    private CommandRegistrar commandRegistrar;
+    private volatile boolean commandsRegistered;
     private TerraCoreAPI api;
-    private BukkitTask cooldownCleanupTask;
+
+    private ScheduledTask cooldownCleanupTask;
+    private Metrics metrics;
 
     @Override
     public void onEnable() {
@@ -90,12 +96,18 @@ public class TerraCorePlugin extends JavaPlugin {
         this.confirmManager.start();
         this.afkManager      = new AfkManager(this);
 
-        // 5. Команды — только если CommandAPI загружен
-        if (pm.getPlugin("CommandAPI") != null) {
-            new CommandRegistrar(this).registerAll();
-        } else {
-            getLogger().warning("CommandAPI not found — commands not registered.");
-        }
+        // 5. Команды — нативный Paper Brigadier через LifecycleEvents.COMMANDS
+        this.commandRegistrar = new CommandRegistrar(this);
+        getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event -> {
+            try {
+                this.commandRegistrar.registerAll(event.registrar());
+                this.commandsRegistered = true;
+            } catch (Throwable e) {
+                getLogger().severe("Failed to register commands: "
+                        + e.getClass().getSimpleName() + ": " + e.getMessage());
+                e.printStackTrace();
+            }
+        });
 
         // 6. Слушатели
         pm.registerEvents(new GodListener(this), this);
@@ -123,7 +135,13 @@ public class TerraCorePlugin extends JavaPlugin {
         if (configManager.get().integrations().bStats()) {
             if (BSTATS_ID > 0) {
                 try {
-                    new Metrics(this, BSTATS_ID);
+                    this.metrics = new Metrics(this, BSTATS_ID);
+                    metrics.addCustomChart(new SimplePie("storage",
+                            () -> storageManager.isAvailable() ? "minesql" : "disabled"));
+                    metrics.addCustomChart(new SimplePie("commands",
+                            () -> commandsRegistered ? "enabled" : "disabled"));
+                    metrics.addCustomChart(new SimplePie("locale_count",
+                            () -> String.valueOf(langManager.locales().size())));
                     getLogger().info("bStats connected (id=" + BSTATS_ID + ").");
                 } catch (IllegalStateException e) {
                     String msg = e.getMessage() != null ? e.getMessage() : "not relocated";
@@ -149,7 +167,6 @@ public class TerraCorePlugin extends JavaPlugin {
 
         getLogger().info("TerraCoreAPI registered in ServicesManager.");
 
-        // в onEnable(), после TerraCoreAPI:
         getServer().getServicesManager().register(
                 TerraCoreAdminAPI.class,
                 new TerraCoreAdminAPIImpl(this),
@@ -157,7 +174,6 @@ public class TerraCorePlugin extends JavaPlugin {
                 ServicePriority.Normal
         );
         getLogger().info("TerraCoreAdminAPI registered in ServicesManager.");
-
 
         // 12. Красивая панель запуска
         long elapsed = System.currentTimeMillis() - t0;
@@ -169,9 +185,16 @@ public class TerraCorePlugin extends JavaPlugin {
         long uptime = System.currentTimeMillis() - startTime;
 
         if (vanishTask != null) vanishTask.stop();
-        if (afkTask != null) afkTask.cancel();
-        if (cooldownCleanupTask != null) cooldownCleanupTask.cancel();
+        if (afkTask != null) afkTask.stop();
+        Tasks.cancel(cooldownCleanupTask);
+        cooldownCleanupTask = null;
         if (confirmManager != null) confirmManager.stop();
+        if (commandRegistrar != null) commandRegistrar.shutdown();
+        if (metrics != null) {
+            metrics.shutdown();
+            metrics = null;
+        }
+        if (storageManager != null) storageManager.close();
 
         StartupBanner.printShutdown(this, uptime);
     }
@@ -186,15 +209,13 @@ public class TerraCorePlugin extends JavaPlugin {
             vanishTask.start();
         }
 
-        if (cooldownCleanupTask != null) {
-            cooldownCleanupTask.cancel();
-            cooldownCleanupTask = null;
-        }
+        Tasks.cancel(cooldownCleanupTask);
+        cooldownCleanupTask = null;
         startCooldownCleanup();
 
         // AFK-задача — перезапуск (мог измениться timeoutSeconds)
         if (afkTask != null) {
-            afkTask.cancel();
+            afkTask.stop();
             afkTask = null;
         }
         startAfkTask();
@@ -207,9 +228,9 @@ public class TerraCorePlugin extends JavaPlugin {
             getLogger().info("Cooldown cleanup disabled (cooldowns.cleanupPeriodMinutes = 0).");
             return;
         }
-        long period = minutes * 60L * 20L;
-        this.cooldownCleanupTask = getServer().getScheduler().runTaskTimerAsynchronously(
-                this, () -> cooldownManager.cleanupExpired(), period, period);
+        long periodMs = minutes * 60_000L;
+        this.cooldownCleanupTask = Tasks.asyncTimer(this, periodMs, periodMs,
+                () -> cooldownManager.cleanupExpired());
         getLogger().info("Cooldown cleanup scheduled every " + minutes + " min.");
     }
 
@@ -221,13 +242,16 @@ public class TerraCorePlugin extends JavaPlugin {
             return;
         }
         this.afkTask = new AfkTask(this);
-        this.afkTask.runTaskTimer(this, 20L * 30, 20L * 30);   // раз в 30 сек
+        this.afkTask.start();
         getLogger().info("AFK detection scheduled (timeout=" + timeout + "s).");
     }
 
     // ============ Геттеры ============
 
     public long getStartTime() { return startTime; }
+
+    /** Удалось ли зарегистрировать команды в Brigadier. */
+    public boolean hasCommands() { return commandsRegistered; }
 
     public ConfigManager config()      { return configManager; }
     public LangManager lang()          { return langManager; }

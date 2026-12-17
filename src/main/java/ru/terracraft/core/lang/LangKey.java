@@ -34,6 +34,7 @@ public enum LangKey {
     // ============ 1. Общие ============
     PREFIX,
     NO_PERMISSION,
+    PLAYER_ONLY,
     PLAYER_NOT_FOUND,
     INVALID_ARGUMENT,
     USAGE,

@@ -1,13 +1,12 @@
 package ru.terracraft.core.command.impl;
 
-import dev.jorel.commandapi.CommandAPICommand;
 import org.bukkit.Location;
 import org.bukkit.Sound;
 import org.bukkit.block.Block;
-import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
 import ru.terracraft.core.TerraCorePlugin;
 import ru.terracraft.core.lang.LangKey;
+import ru.terracraft.core.command.core.Cmd;
 
 /**
  * /jump — прыгнуть туда, куда смотришь (до 100 блоков).
@@ -27,8 +26,8 @@ public class JumpCommand {
     }
 
     public void register() {
-        new CommandAPICommand("jump")
-                .withPermission(PERM)
+        new Cmd("jump")
+                .permission(PERM)
                 .executesPlayer((player, args) -> {
                     Block target = player.getTargetBlockExact(MAX_DISTANCE);
                     if (target == null) {

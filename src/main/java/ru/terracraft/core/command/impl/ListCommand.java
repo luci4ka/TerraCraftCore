@@ -1,6 +1,5 @@
 package ru.terracraft.core.command.impl;
 
-import dev.jorel.commandapi.CommandAPICommand;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
@@ -8,6 +7,7 @@ import ru.terracraft.core.TerraCorePlugin;
 import ru.terracraft.core.lang.LangKey;
 
 import java.util.Collection;
+import ru.terracraft.core.command.core.Cmd;
 
 /**
  * /list
@@ -27,9 +27,9 @@ public class ListCommand {
     }
 
     public void register() {
-        new CommandAPICommand("list")
-                .withAliases("online", "who")
-                .withPermission(PERM)
+        new Cmd("list")
+                .aliases("online", "who")
+                .permission(PERM)
                 .executes((sender, args) -> {
                     Collection<? extends Player> players = Bukkit.getOnlinePlayers();
 

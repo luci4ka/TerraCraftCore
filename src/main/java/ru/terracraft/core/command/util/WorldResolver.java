@@ -28,7 +28,7 @@ public final class WorldResolver {
         if (worldArg == null) {
             if (sender instanceof Player p) return List.of(p.getWorld());
             List<World> all = Bukkit.getWorlds();
-            return all.isEmpty() ? null : List.of(all.get(0));
+            return all.isEmpty() ? null : List.of(all.getFirst());
         }
 
         if (worldArg.equalsIgnoreCase("all")) {

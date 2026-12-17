@@ -1,6 +1,7 @@
 package ru.terracraft.core.command.impl;
 
-import dev.jorel.commandapi.CommandAPICommand;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
@@ -13,14 +14,10 @@ import ru.terracraft.core.TerraCorePlugin;
 import ru.terracraft.core.command.util.Args;
 import ru.terracraft.core.lang.LangKey;
 import ru.terracraft.core.storage.PlayerCacheService;
+import ru.terracraft.core.util.Tasks;
+import ru.terracraft.core.command.core.Cmd;
 
-import java.net.InetSocketAddress;
-import java.time.Instant;
-import java.time.ZoneId;
-import java.time.format.DateTimeFormatter;
-import java.time.format.FormatStyle;
-import java.util.Locale;
-import java.util.UUID;
+import module java.base;
 
 public class WhoisCommand {
 
@@ -34,10 +31,10 @@ public class WhoisCommand {
     }
 
     public void register() {
-        new CommandAPICommand("whois")
-                .withAliases("playerinfo", "pinfo")
-                .withPermission(PERM)
-                .withArguments(Args.playerArg("name"))
+        new Cmd("whois")
+                .aliases("playerinfo", "pinfo")
+                .permission(PERM)
+                .arguments(Args.playerArg("name"))
                 .executes((sender, args) -> {
                     String name = (String) args.get("name");
                     if (name == null || name.isBlank()) {
@@ -47,7 +44,8 @@ public class WhoisCommand {
 
                     Player online = Bukkit.getPlayerExact(name);
                     if (online != null) {
-                        showOnline(sender, online);
+                        // Чтение данных игрока — в его региональном потоке (Folia-safe)
+                        Tasks.forPlayer(plugin, online, () -> showOnline(sender, online));
                         return;
                     }
 
@@ -56,7 +54,9 @@ public class WhoisCommand {
                         return;
                     }
 
-                    showOffline(sender, name);
+                    // Поиск в кэше/БД — асинхронно, ответ — в главном потоке
+                    plugin.playerCache().findByNameAsync(name).thenAccept(data ->
+                            Tasks.sync(plugin, () -> showOffline(sender, name, data)));
                 })
                 .register();
     }
@@ -73,7 +73,7 @@ public class WhoisCommand {
         plugin.msg().sendRaw(sender, LangKey.WHOIS_FIRST_JOIN,
                 "value", formatTime(p.getFirstPlayed(), locale));
         plugin.msg().sendRaw(sender, LangKey.WHOIS_LAST_SEEN,
-                "value", raw(locale, LangKey.WHOIS_ONLINE_NOW));
+                "value", plugin.lang().component(locale, LangKey.WHOIS_ONLINE_NOW));
 
         plugin.msg().sendRaw(sender, LangKey.WHOIS_SECTION_POSITION);
         plugin.msg().sendRaw(sender, LangKey.WHOIS_WORLD, "value", p.getWorld().getName());
@@ -96,9 +96,10 @@ public class WhoisCommand {
         plugin.msg().sendRaw(sender, LangKey.WHOIS_HEADER);
     }
 
-    private void showOffline(@NotNull CommandSender sender, @NotNull String name) {
+    private void showOffline(@NotNull CommandSender sender,
+                             @NotNull String name,
+                             @Nullable PlayerCacheService.PlayerData data) {
         Locale locale = senderLocale(sender);
-        PlayerCacheService.PlayerData data = findByCache(name);
 
         plugin.msg().sendRaw(sender, LangKey.WHOIS_HEADER);
         plugin.msg().sendRaw(sender, LangKey.WHOIS_SECTION_MAIN);
@@ -151,63 +152,58 @@ public class WhoisCommand {
         plugin.msg().sendRaw(sender, LangKey.WHOIS_HEADER);
     }
 
-    private @Nullable PlayerCacheService.PlayerData findByCache(@NotNull String name) {
-        UUID uuid = plugin.playerCache().findUuidByName(name);
-        if (uuid == null) return null;
-        return plugin.playerCache().get(uuid);
-    }
-
-    private @NotNull String formatTime(long millis, @NotNull Locale locale) {
+    private @NotNull Component formatTime(long millis, @NotNull Locale locale) {
         if (millis <= 0) return unknown(locale);
         DateTimeFormatter fmt = DateTimeFormatter
                 .ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)
                 .withLocale(locale)
                 .withZone(ZoneId.systemDefault());
-        return fmt.format(Instant.ofEpochMilli(millis));
+        return Component.text(fmt.format(Instant.ofEpochMilli(millis)));
     }
 
-    private @NotNull String boolKey(boolean value, @NotNull Locale locale) {
+    private @NotNull Component boolKey(boolean value, @NotNull Locale locale) {
         LangKey key = value ? LangKey.WHOIS_TRUE : LangKey.WHOIS_FALSE;
-        String s = plugin.lang().raw(locale, key);
-        if (s != null) return s;
-        return value ? "<green>✔</green>" : "<red>✘</red>";
+        if (plugin.lang().hasKey(locale, key) || plugin.lang().raw(locale, key) != null) {
+            return plugin.lang().component(locale, key);
+        }
+        return Component.text(value ? "✔" : "✘",
+                value ? NamedTextColor.GREEN : NamedTextColor.RED);
     }
 
-    private @NotNull String localizedGamemode(@NotNull GameMode mode, @NotNull Locale locale) {
+    private @NotNull Component localizedGamemode(@NotNull GameMode mode, @NotNull Locale locale) {
         LangKey key = switch (mode) {
             case SURVIVAL  -> LangKey.GAMEMODE_NAME_SURVIVAL;
             case CREATIVE  -> LangKey.GAMEMODE_NAME_CREATIVE;
             case ADVENTURE -> LangKey.GAMEMODE_NAME_ADVENTURE;
             case SPECTATOR -> LangKey.GAMEMODE_NAME_SPECTATOR;
         };
-        String s = plugin.lang().raw(locale, key);
-        return s != null ? s : mode.name().toLowerCase(Locale.ROOT);
+        if (plugin.lang().raw(locale, key) == null) {
+            return Component.text(mode.name().toLowerCase(Locale.ROOT));
+        }
+        return plugin.lang().component(locale, key);
     }
 
-    private @NotNull String localizedGamemodeName(@NotNull String rawName, @NotNull Locale locale) {
+    private @NotNull Component localizedGamemodeName(@NotNull String rawName, @NotNull Locale locale) {
         try {
             GameMode mode = GameMode.valueOf(rawName.toUpperCase(Locale.ROOT));
             return localizedGamemode(mode, locale);
         } catch (IllegalArgumentException e) {
-            return rawName;
+            return Component.text(rawName);
         }
     }
 
     /** IP-адрес игрока. При отсутствии — локализованное «неизвестно». */
-    private @NotNull String resolveIp(@NotNull Player p, @NotNull Locale locale) {
+    private @NotNull Object resolveIp(@NotNull Player p, @NotNull Locale locale) {
         InetSocketAddress addr = p.getAddress();
         if (addr == null || addr.getAddress() == null) return unknown(locale);
         return addr.getAddress().getHostAddress();
     }
 
-    private @NotNull String unknown(@NotNull Locale locale) {
-        String s = plugin.lang().raw(locale, LangKey.WHOIS_UNKNOWN);
-        return s != null ? s : "<dark_gray>?</dark_gray>";
-    }
-
-    private @NotNull String raw(@NotNull Locale locale, @NotNull LangKey key) {
-        String s = plugin.lang().raw(locale, key);
-        return s != null ? s : "";
+    private @NotNull Component unknown(@NotNull Locale locale) {
+        if (plugin.lang().raw(locale, LangKey.WHOIS_UNKNOWN) == null) {
+            return Component.text("?", NamedTextColor.DARK_GRAY);
+        }
+        return plugin.lang().component(locale, LangKey.WHOIS_UNKNOWN);
     }
 
     private @NotNull Locale senderLocale(@Nullable CommandSender sender) {

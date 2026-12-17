@@ -1,15 +1,16 @@
 package ru.terracraft.core.command.impl;
 
-import dev.jorel.commandapi.CommandAPICommand;
-import dev.jorel.commandapi.arguments.IntegerArgument;
 import org.bukkit.Bukkit;
 import org.bukkit.Sound;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
 import ru.terracraft.core.TerraCorePlugin;
+import ru.terracraft.core.util.Tasks;
 import ru.terracraft.core.command.util.Args;
 import ru.terracraft.core.config.AdminToolsConfig;
 import ru.terracraft.core.lang.LangKey;
+import ru.terracraft.core.command.core.Cmd;
+import ru.terracraft.core.command.core.Arg;
 
 public class IceCommand {
 
@@ -27,11 +28,11 @@ public class IceCommand {
         int defaultSeconds = Math.max(1, cfg.defaultSeconds());
         int maxSeconds = Math.max(defaultSeconds, cfg.maxSeconds());
 
-        new CommandAPICommand("ice")
-                .withAliases("freeze")
-                .withPermission(PERM)
-                .withArguments(Args.playerArg("target"))
-                .withOptionalArguments(new IntegerArgument("seconds", 1, maxSeconds))
+        new Cmd("ice")
+                .aliases("freeze")
+                .permission(PERM)
+                .arguments(Args.playerArg("target"))
+                .optional(Arg.integer("seconds", 1, maxSeconds))
                 .executes((sender, args) -> {
                     String name = (String) args.get("target");
                     Player target = Bukkit.getPlayerExact(name);
@@ -39,29 +40,31 @@ public class IceCommand {
                         plugin.msg().send(sender, LangKey.PLAYER_NOT_FOUND, "player", name);
                         return;
                     }
+                    Tasks.forPlayer(plugin, target, () -> {
 
-                    if (!target.equals(sender)
-                            && !sender.hasPermission(PERM_OTHERS)) {
-                        plugin.msg().send(sender, LangKey.NO_PERMISSION);
-                        return;
-                    }
+                        if (!target.equals(sender)
+                                && !sender.hasPermission(PERM_OTHERS)) {
+                            plugin.msg().send(sender, LangKey.NO_PERMISSION);
+                            return;
+                        }
 
-                    int seconds = (int) args.getOrDefault("seconds", defaultSeconds);
-                    target.setFreezeTicks(seconds * 20);
+                        int seconds = (int) args.getOrDefault("seconds", defaultSeconds);
+                        target.setFreezeTicks(seconds * 20);
 
-                    if (target.equals(sender)) {
-                        plugin.msg().actionBar(target, LangKey.ICE_SUCCESS);
-                    } else {
-                        plugin.msg().send(sender, LangKey.ICE_OTHER,
-                                "player", target.getName());
-                        plugin.msg().actionBar(target, LangKey.ICE_SUCCESS);
-                    }
-                    plugin.msg().sound(target, Sound.BLOCK_GLASS_BREAK, 0.5f, 1.5f);
-                    if (sender instanceof Player p) plugin.stats().increment(p, "ice");
+                        if (target.equals(sender)) {
+                            plugin.msg().actionBar(target, LangKey.ICE_SUCCESS);
+                        } else {
+                            plugin.msg().send(sender, LangKey.ICE_OTHER,
+                                    "player", target.getName());
+                            plugin.msg().actionBar(target, LangKey.ICE_SUCCESS);
+                        }
+                        plugin.msg().sound(target, Sound.BLOCK_GLASS_BREAK, 0.5f, 1.5f);
+                        if (sender instanceof Player p) plugin.stats().increment(p, "ice");
 
-                    plugin.msg().logAction(sender, "/ice",
-                            "player", target.getName(),
-                            "seconds", seconds);
+                        plugin.msg().logAction(sender, "/ice",
+                                "player", target.getName(),
+                                "seconds", seconds);
+                    });
                 })
                 .register();
     }

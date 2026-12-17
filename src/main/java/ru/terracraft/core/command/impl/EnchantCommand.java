@@ -1,7 +1,5 @@
 package ru.terracraft.core.command.impl;
 
-import dev.jorel.commandapi.CommandAPICommand;
-import dev.jorel.commandapi.arguments.IntegerArgument;
 import io.papermc.paper.registry.RegistryAccess;
 import io.papermc.paper.registry.RegistryKey;
 import net.kyori.adventure.text.Component;
@@ -16,12 +14,11 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import ru.terracraft.core.TerraCorePlugin;
 import ru.terracraft.core.command.util.Args;
-import ru.terracraft.core.config.AdminToolsConfig;
 import ru.terracraft.core.lang.LangKey;
+import ru.terracraft.core.command.core.Arg;
+import ru.terracraft.core.command.core.Cmd;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Locale;
+import module java.base;
 
 public class EnchantCommand {
 
@@ -34,21 +31,21 @@ public class EnchantCommand {
         this.plugin = plugin;
     }
 
-    public void register() {
-        AdminToolsConfig.Enchant cfg = plugin.config().get().enchant();
-        int maxLevel = Math.max(1, Math.min(255, cfg.maxLevel()));
+    /** Абсолютный предел уровня (ванильный максимум аргумента). */
+    private static final int LEVEL_HARD_LIMIT = 255;
 
+    public void register() {
         // Список ключей энчантов — для Tab-комплита
         List<String> names = new ArrayList<>();
         for (Enchantment e : enchantmentRegistry()) {
             names.add(e.getKey().getKey().toLowerCase(Locale.ROOT));
         }
 
-        new CommandAPICommand("enchant")
-                .withAliases("ench")
-                .withPermission(PERM)
-                .withArguments(Args.registryArg("enchant", names))
-                .withOptionalArguments(new IntegerArgument("level", 1, maxLevel))
+        new Cmd("enchant")
+                .aliases("ench")
+                .permission(PERM)
+                .arguments(Args.registryArg("enchant", names))
+                .optional(Arg.integer("level", 1, LEVEL_HARD_LIMIT))
                 .executesPlayer((player, args) -> {
                     ItemStack hand = player.getInventory().getItemInMainHand();
                     if (hand.getType().isAir()) {
@@ -64,6 +61,14 @@ public class EnchantCommand {
                     }
 
                     int level = (int) args.getOrDefault("level", 1);
+                    // Лимит читаем на каждый вызов — /tc reload применяется сразу
+                    int maxLevel = Math.clamp(plugin.config().get().enchant().maxLevel(),
+                            1, LEVEL_HARD_LIMIT);
+                    if (level > maxLevel) {
+                        plugin.msg().send(player, LangKey.INVALID_ARGUMENT,
+                                "value", level + " (max " + maxLevel + ")");
+                        return;
+                    }
                     boolean bypass = player.hasPermission(PERM_UNSAFE);
 
                     if (!bypass && !ench.canEnchantItem(hand)) {

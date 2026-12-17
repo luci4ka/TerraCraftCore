@@ -1,20 +1,18 @@
 package ru.terracraft.core.command.impl;
 
-import dev.jorel.commandapi.CommandAPICommand;
+import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
 import net.kyori.adventure.bossbar.BossBar;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.MiniMessage;
 import org.bukkit.entity.Player;
-import org.bukkit.scheduler.BukkitTask;
 import org.jetbrains.annotations.NotNull;
 import ru.terracraft.core.TerraCorePlugin;
 import ru.terracraft.core.config.AdminToolsConfig;
 import ru.terracraft.core.lang.LangKey;
+import ru.terracraft.core.util.Tasks;
+import ru.terracraft.core.command.core.Cmd;
 
-import java.util.Locale;
-import java.util.Map;
-import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
+import module java.base;
 
 /**
  * /compass — показывает направление в BossBar.
@@ -48,8 +46,8 @@ public class CompassCommand {
     }
 
     public void register() {
-        new CommandAPICommand("compass")
-                .withPermission(PERM)
+        new Cmd("compass")
+                .permission(PERM)
                 .executesPlayer((player, args) -> {
                     CompassSession existing = sessions.remove(player.getUniqueId());
                     if (existing != null) {
@@ -63,13 +61,21 @@ public class CompassCommand {
                 .register();
     }
 
+    /** Остановить все активные сессии (вызывается при выключении/reload плагина). */
+    public void shutdown() {
+        for (UUID id : List.copyOf(sessions.keySet())) {
+            CompassSession session = sessions.remove(id);
+            if (session != null) session.stop();
+        }
+    }
+
     // ============ Внутреннее ============
 
     private final class CompassSession {
         private final Player player;
         private BossBar bar;
-        private BukkitTask updateTask;
-        private BukkitTask endTask;
+        private ScheduledTask updateTask;
+        private ScheduledTask endTask;
 
         CompassSession(Player player) {
             this.player = player;
@@ -84,33 +90,36 @@ public class CompassCommand {
             this.bar = BossBar.bossBar(render(), 1.0f, color, overlay);
             player.showBossBar(bar);
 
-            this.updateTask = plugin.getServer().getScheduler().runTaskTimer(
+            // Задача привязана к игроку (EntityScheduler): отменяется сама при выходе
+            this.updateTask = Tasks.playerTimer(
                     plugin,
-                    () -> {
-                        if (!player.isOnline()) {
-                            stop(player);
-                            return;
-                        }
-                        bar.name(render());
-                    },
-                    0L, Math.max(1, cfg.updatePeriodTicks())
+                    player,
+                    1L,
+                    Math.max(1, cfg.updatePeriodTicks()),
+                    _ -> bar.name(render()),
+                    () -> sessions.remove(player.getUniqueId())
             );
 
             // durationSeconds = 0 → бесконечно (без endTask)
             if (cfg.durationSeconds() > 0) {
-                this.endTask = plugin.getServer().getScheduler().runTaskLater(
-                        plugin,
-                        () -> stop(player),
-                        cfg.durationSeconds() * 20L
-                );
+                this.endTask = Tasks.later(plugin, cfg.durationSeconds() * 20L, () -> stop(player));
             }
         }
 
         void stop(@NotNull Player p) {
-            if (updateTask != null) updateTask.cancel();
-            if (endTask != null) endTask.cancel();
-            if (bar != null) p.hideBossBar(bar);
+            Tasks.cancel(updateTask);
+            Tasks.cancel(endTask);
+            updateTask = null;
+            endTask = null;
+            if (bar != null) {
+                p.hideBossBar(bar);
+                bar = null;
+            }
             sessions.remove(p.getUniqueId());
+        }
+
+        void stop() {
+            stop(player);
         }
 
         private @NotNull Component render() {

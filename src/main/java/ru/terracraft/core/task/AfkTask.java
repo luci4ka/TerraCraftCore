@@ -1,24 +1,38 @@
 package ru.terracraft.core.task;
 
+import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
-import org.bukkit.scheduler.BukkitRunnable;
 import org.jetbrains.annotations.NotNull;
 import ru.terracraft.core.TerraCorePlugin;
+import ru.terracraft.core.util.Tasks;
 
 /**
- * Раз в 20 тиков проверяет, кто "завис" без движения/чата и помечает AFK.
+ * Раз в 30 секунд проверяет, кто «завис» без движения/чата, и помечает AFK.
  */
-public class AfkTask extends BukkitRunnable {
+public class AfkTask {
+
+    /** Период проверки (тики). */
+    private static final long PERIOD_TICKS = 20L * 30;
 
     private final TerraCorePlugin plugin;
+    private ScheduledTask task;
 
     public AfkTask(@NotNull TerraCorePlugin plugin) {
         this.plugin = plugin;
     }
 
-    @Override
-    public void run() {
+    public void start() {
+        stop();
+        this.task = Tasks.timer(plugin, PERIOD_TICKS, PERIOD_TICKS, this::run);
+    }
+
+    public void stop() {
+        Tasks.cancel(task);
+        task = null;
+    }
+
+    private void run() {
         if (!plugin.isEnabled()) return;
 
         long timeoutMs = plugin.config().get().afk().timeoutSeconds() * 1000L;

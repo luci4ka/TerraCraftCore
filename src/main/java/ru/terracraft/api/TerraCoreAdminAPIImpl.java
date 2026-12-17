@@ -11,8 +11,7 @@ import ru.terracraft.api.dto.PlayerSnapshot;
 import ru.terracraft.core.TerraCorePlugin;
 import ru.terracraft.core.storage.PlayerCacheService;
 
-import java.net.InetSocketAddress;
-import java.util.UUID;
+import module java.base;
 
 public final class TerraCoreAdminAPIImpl implements TerraCoreAdminAPI {
 
@@ -73,7 +72,17 @@ public final class TerraCoreAdminAPIImpl implements TerraCoreAdminAPI {
     @Override
     public @Nullable PlayerSnapshot cache(@NotNull CommandSender viewer, @NotNull UUID target) {
         if (!hasAccess(viewer)) return null;
-        PlayerCacheService.PlayerData d = plugin.playerCache().get(target);
+        return toSnapshot(plugin.playerCache().get(target));
+    }
+
+    @Override
+    public @NotNull CompletableFuture<PlayerSnapshot> cacheAsync(@NotNull CommandSender viewer,
+                                                                 @NotNull UUID target) {
+        if (!hasAccess(viewer)) return CompletableFuture.completedFuture(null);
+        return plugin.playerCache().getAsync(target).thenApply(TerraCoreAdminAPIImpl::toSnapshot);
+    }
+
+    private static @Nullable PlayerSnapshot toSnapshot(@Nullable PlayerCacheService.PlayerData d) {
         if (d == null) return null;
         return new PlayerSnapshot(
                 d.uuid(), d.name(), d.firstJoin(), d.lastSeen(),

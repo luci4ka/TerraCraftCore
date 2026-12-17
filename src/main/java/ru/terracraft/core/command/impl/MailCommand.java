@@ -1,23 +1,17 @@
 package ru.terracraft.core.command.impl;
 
 import com.destroystokyo.paper.profile.PlayerProfile;
-import dev.jorel.commandapi.CommandAPICommand;
-import dev.jorel.commandapi.arguments.GreedyStringArgument;
-import dev.jorel.commandapi.arguments.IntegerArgument;
-import dev.jorel.commandapi.arguments.PlayerProfileArgument;
-import dev.jorel.commandapi.executors.PlayerCommandExecutor;
 import org.bukkit.Bukkit;
-import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
 import ru.terracraft.core.TerraCorePlugin;
 import ru.terracraft.core.lang.LangKey;
 import ru.terracraft.core.storage.MailService;
+import ru.terracraft.core.util.Tasks;
+import ru.terracraft.core.command.core.Arg;
+import ru.terracraft.core.command.core.Cmd;
 
-import java.time.Duration;
-import java.util.List;
-import java.util.UUID;
+import module java.base;
 
 /**
  * /mail — внутренняя почта.
@@ -29,6 +23,9 @@ import java.util.UUID;
  *   /mail clear
  *   /mail unread
  * </pre>
+ *
+ * <p>Все обращения к БД асинхронные; ответ игроку отправляется
+ * после завершения запроса в главном потоке.
  */
 public class MailCommand {
 
@@ -45,25 +42,25 @@ public class MailCommand {
     }
 
     public void register() {
-        new CommandAPICommand("mail")
-                .withPermission(PERM)
-                .withSubcommand(sendCmd())
-                .withSubcommand(inboxCmd())
-                .withSubcommand(readCmd())
-                .withSubcommand(clearCmd())
-                .withSubcommand(unreadCmd())
+        new Cmd("mail")
+                .permission(PERM)
+                .subcommand(sendCmd())
+                .subcommand(inboxCmd())
+                .subcommand(readCmd())
+                .subcommand(clearCmd())
+                .subcommand(unreadCmd())
                 .register();
     }
 
     // ============ /mail send <player> <message> ============
 
-    private @NotNull CommandAPICommand sendCmd() {
-        return new CommandAPICommand("send")
-                .withArguments(new PlayerProfileArgument("player"))
-                .withArguments(new GreedyStringArgument("message"))
-                .executesPlayer((PlayerCommandExecutor) (player, args) -> {
+    private @NotNull Cmd sendCmd() {
+        return new Cmd("send")
+                .arguments(Arg.playerProfiles("player"))
+                .arguments(Arg.greedy("message"))
+                .executesPlayer((player, args) -> {
                     @SuppressWarnings("unchecked")
-                    List<PlayerProfile> profiles = (List<PlayerProfile>) args.get("player");
+                    Collection<PlayerProfile> profiles = (Collection<PlayerProfile>) args.get("player");
                     String message = ((String) args.get("message")).trim();
 
                     if (profiles == null || profiles.isEmpty()) {
@@ -71,11 +68,9 @@ public class MailCommand {
                         return;
                     }
 
-                    PlayerProfile profile = profiles.get(0);
-                    UUID targetUuid = profile.getUniqueId();
-                    String targetName = profile.getName();
-
-                    if (targetName == null) targetName = "?";
+                    PlayerProfile profile = profiles.iterator().next();
+                    UUID targetUuid = profile.getId();
+                    String targetName = profile.getName() != null ? profile.getName() : "?";
 
                     if (targetUuid.equals(player.getUniqueId())) {
                         plugin.msg().send(player, LangKey.MAIL_SELF);
@@ -91,113 +86,135 @@ public class MailCommand {
                         return;
                     }
 
-                    boolean ok = plugin.mail().send(
+                    plugin.mail().sendAsync(
                             targetUuid,
                             player.getUniqueId(),
                             player.getName(),
                             message
-                    );
-                    if (!ok) {
-                        plugin.msg().send(player, LangKey.RELOAD_FAILED);
-                        return;
-                    }
+                    ).thenAccept(ok -> Tasks.sync(plugin, () -> {
+                        if (!player.isOnline()) return;
+                        if (!ok) {
+                            plugin.msg().send(player, LangKey.RELOAD_FAILED);
+                            return;
+                        }
 
-                    plugin.msg().send(player, LangKey.MAIL_SENT, "player", targetName);
-                    plugin.msg().logAction(player, "/mail send",
-                            "to", targetName, "len", message.length());
+                        plugin.msg().send(player, LangKey.MAIL_SENT, "player", targetName);
+                        plugin.msg().logAction(player, "/mail send",
+                                "to", targetName, "len", message.length());
 
-                    // Если получатель онлайн — уведомить сразу
-                    Player online = Bukkit.getPlayer(targetUuid);
-                    if (online != null) {
-                        plugin.msg().send(online, LangKey.MAIL_RECEIVED,
-                                "value", plugin.mail().unreadCount(online.getUniqueId()));
-                    }
+                        // Если получатель онлайн — уведомить сразу
+                        Player online = Bukkit.getPlayer(targetUuid);
+                        if (online != null) {
+                            plugin.mail().unreadCountAsync(targetUuid).thenAccept(count ->
+                                    Tasks.sync(plugin, () -> {
+                                        if (online.isOnline()) {
+                                            plugin.msg().send(online, LangKey.MAIL_RECEIVED,
+                                                    "value", count);
+                                        }
+                                    }));
+                        }
+                    }));
                 });
     }
 
     // ============ /mail inbox ============
 
-    private @NotNull CommandAPICommand inboxCmd() {
-        return new CommandAPICommand("inbox")
-                .executesPlayer((PlayerCommandExecutor) (player, args) ->
+    private @NotNull Cmd inboxCmd() {
+        return new Cmd("inbox")
+                .executesPlayer((player, args) ->
                         showInbox(player, player.getUniqueId()));
     }
 
     // ============ /mail read <id> ============
 
-    private @NotNull CommandAPICommand readCmd() {
-        return new CommandAPICommand("read")
-                .withArguments(new IntegerArgument("id", 1))
-                .executesPlayer((PlayerCommandExecutor) (player, args) -> {
+    private @NotNull Cmd readCmd() {
+        return new Cmd("read")
+                .arguments(Arg.integer("id", 1))
+                .executesPlayer((player, args) -> {
                     int idInt = (int) args.get("id");
                     long id = idInt;
-                    MailService.MailEntry entry = plugin.mail().find(player.getUniqueId(), id);
-                    if (entry == null) {
-                        plugin.msg().send(player, LangKey.MAIL_NOT_FOUND, "value", id);
-                        return;
-                    }
 
-                    if (!entry.read()) plugin.mail().markRead(entry.id());
+                    plugin.mail().findAsync(player.getUniqueId(), id).thenAccept(entry ->
+                            Tasks.sync(plugin, () -> {
+                                if (!player.isOnline()) return;
+                                if (entry == null) {
+                                    plugin.msg().send(player, LangKey.MAIL_NOT_FOUND, "value", id);
+                                    return;
+                                }
 
-                    plugin.msg().sendRaw(player, LangKey.MAIL_INBOX_ENTRY,
-                            "id", entry.id(),
-                            "player", entry.senderName(),
-                            "time", formatTime(player, entry.sentAt()),
-                            "message", entry.message());
+                                if (!entry.read()) {
+                                    plugin.mail().markReadAsync(entry.id(), player.getUniqueId());
+                                }
+
+                                plugin.msg().sendRaw(player, LangKey.MAIL_INBOX_ENTRY,
+                                        "id", entry.id(),
+                                        "player", entry.senderName(),
+                                        "time", formatTime(entry.sentAt()),
+                                        "message", entry.message());
+                            }));
                 });
     }
 
     // ============ /mail clear ============
 
-    private @NotNull CommandAPICommand clearCmd() {
-        return new CommandAPICommand("clear")
-                .withPermission(PERM_CLEAR)
-                .executesPlayer((PlayerCommandExecutor) (player, args) -> {
-                    int deleted = plugin.mail().clearRead(player.getUniqueId());
-                    if (deleted < 0) {
-                        plugin.msg().send(player, LangKey.RELOAD_FAILED);
-                        return;
-                    }
-                    plugin.msg().send(player, LangKey.MAIL_CLEARED, "value", deleted);
-                    plugin.msg().logAction(player, "/mail clear", "removed", deleted);
+    private @NotNull Cmd clearCmd() {
+        return new Cmd("clear")
+                .permission(PERM_CLEAR)
+                .executesPlayer((player, args) -> {
+                    plugin.mail().clearReadAsync(player.getUniqueId()).thenAccept(deleted ->
+                            Tasks.sync(plugin, () -> {
+                                if (!player.isOnline()) return;
+                                if (deleted < 0) {
+                                    plugin.msg().send(player, LangKey.RELOAD_FAILED);
+                                    return;
+                                }
+                                plugin.msg().send(player, LangKey.MAIL_CLEARED, "value", deleted);
+                                plugin.msg().logAction(player, "/mail clear", "removed", deleted);
+                            }));
                 });
     }
 
     // ============ /mail unread ============
 
-    private @NotNull CommandAPICommand unreadCmd() {
-        return new CommandAPICommand("unread")
-                .executesPlayer((PlayerCommandExecutor) (player, args) -> {
-                    int count = plugin.mail().unreadCount(player.getUniqueId());
-                    plugin.msg().send(player, LangKey.MAIL_RECEIVED, "value", count);
+    private @NotNull Cmd unreadCmd() {
+        return new Cmd("unread")
+                .executesPlayer((player, args) -> {
+                    plugin.mail().unreadCountAsync(player.getUniqueId()).thenAccept(count ->
+                            Tasks.sync(plugin, () -> {
+                                if (!player.isOnline()) return;
+                                plugin.msg().send(player, LangKey.MAIL_RECEIVED, "value", count);
+                            }));
                 });
     }
 
     // ============ Показ inbox ============
 
     private void showInbox(@NotNull Player player, @NotNull UUID owner) {
-        List<MailService.MailEntry> list = plugin.mail().inbox(owner, INBOX_LIMIT);
+        plugin.mail().inboxAsync(owner, INBOX_LIMIT).thenAccept(list ->
+                Tasks.sync(plugin, () -> {
+                    if (!player.isOnline()) return;
 
-        plugin.msg().sendRaw(player, LangKey.MAIL_INBOX_HEADER);
-        if (list.isEmpty()) {
-            plugin.msg().sendRaw(player, LangKey.MAIL_INBOX_EMPTY);
-            plugin.msg().sendRaw(player, LangKey.MAIL_INBOX_HEADER);
-            return;
-        }
+                    plugin.msg().sendRaw(player, LangKey.MAIL_INBOX_HEADER);
+                    if (list.isEmpty()) {
+                        plugin.msg().sendRaw(player, LangKey.MAIL_INBOX_EMPTY);
+                        plugin.msg().sendRaw(player, LangKey.MAIL_INBOX_HEADER);
+                        return;
+                    }
 
-        for (MailService.MailEntry e : list) {
-            plugin.msg().sendRaw(player, LangKey.MAIL_INBOX_ENTRY,
-                    "id", e.id(),
-                    "player", e.senderName(),
-                    "time", formatTime(player, e.sentAt()),
-                    "message", e.message());
-        }
-        plugin.msg().sendRaw(player, LangKey.MAIL_INBOX_HEADER);
+                    for (MailService.MailEntry e : list) {
+                        plugin.msg().sendRaw(player, LangKey.MAIL_INBOX_ENTRY,
+                                "id", e.id(),
+                                "player", e.senderName(),
+                                "time", formatTime(e.sentAt()),
+                                "message", e.message());
+                    }
+                    plugin.msg().sendRaw(player, LangKey.MAIL_INBOX_HEADER);
+                }));
     }
 
     // ============ Утилиты ============
 
-    private @NotNull String formatTime(@Nullable CommandSender sender, long millis) {
+    private @NotNull String formatTime(long millis) {
         long diff = System.currentTimeMillis() - millis;
         if (diff < 0) diff = 0;
 

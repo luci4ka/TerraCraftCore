@@ -1,6 +1,8 @@
 package ru.terracraft.core.command.impl;
 
-import dev.jorel.commandapi.CommandAPICommand;
+import com.destroystokyo.paper.profile.PlayerProfile;
+import io.papermc.paper.datacomponent.DataComponentTypes;
+import io.papermc.paper.datacomponent.item.ResolvableProfile;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
@@ -8,11 +10,12 @@ import org.bukkit.OfflinePlayer;
 import org.bukkit.Sound;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
-import org.bukkit.inventory.meta.SkullMeta;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 import ru.terracraft.core.TerraCorePlugin;
 import ru.terracraft.core.command.util.Args;
 import ru.terracraft.core.lang.LangKey;
+import ru.terracraft.core.command.core.Cmd;
 
 public class SkullCommand {
 
@@ -26,10 +29,10 @@ public class SkullCommand {
     }
 
     public void register() {
-        new CommandAPICommand("skull")
-                .withAliases("head")
-                .withPermission(PERM)
-                .withOptionalArguments(Args.playerArg("target"))
+        new Cmd("skull")
+                .aliases("head")
+                .permission(PERM)
+                .optional(Args.playerArg("target"))
                 .executesPlayer((player, args) -> {
                     String rawName = (String) args.get("target");
 
@@ -91,15 +94,33 @@ public class SkullCommand {
         plugin.msg().logAction(receiver, "/skull", "player", name, "offline", true);
     }
 
-    private ItemStack createSkull(@NotNull String displayName,
-                                  @NotNull OfflinePlayer owner) {
+    /**
+     * Создаёт голову через современные Data Components (Paper 1.20.5+ / 26.2):
+     * {@code CUSTOM_NAME} + {@code PROFILE}. Без {@code SkullMeta#setOwningPlayer},
+     * который мог блокировать поток на резолве профиля.
+     */
+    private @Nullable ItemStack createSkull(@NotNull String displayName,
+                                            @NotNull OfflinePlayer owner) {
         ItemStack skull = new ItemStack(Material.PLAYER_HEAD);
-        SkullMeta meta = (SkullMeta) skull.getItemMeta();
-        if (meta == null) return null;
-
-        meta.setOwningPlayer(owner);
-        meta.displayName(Component.text(displayName));
-        skull.setItemMeta(meta);
+        skull.setData(DataComponentTypes.CUSTOM_NAME, Component.text(displayName));
+        skull.setData(DataComponentTypes.PROFILE, resolveProfile(owner, displayName));
         return skull;
+    }
+
+    private @NotNull ResolvableProfile resolveProfile(@NotNull OfflinePlayer owner,
+                                                      @NotNull String fallbackName) {
+        if (owner instanceof Player online) {
+            PlayerProfile profile = online.getPlayerProfile();
+            if (profile != null && !profile.getProperties().isEmpty()) {
+                return ResolvableProfile.resolvableProfile(profile);
+            }
+        }
+        // Офлайн/без текстур: «динамический» профиль (uuid + имя) — клиент
+        // дорисует скин сам, без сетевых запросов на сервере.
+        String name = owner.getName() != null ? owner.getName() : fallbackName;
+        return ResolvableProfile.resolvableProfile()
+                .uuid(owner.getUniqueId())
+                .name(name)
+                .build();
     }
 }

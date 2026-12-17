@@ -1,14 +1,12 @@
 package ru.terracraft.core.manager;
 
-import org.bukkit.Bukkit;
+import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
 import org.bukkit.entity.Player;
-import org.bukkit.scheduler.BukkitTask;
 import org.jetbrains.annotations.NotNull;
 import ru.terracraft.core.TerraCorePlugin;
+import ru.terracraft.core.util.Tasks;
 
-import java.util.Map;
-import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
+import module java.base;
 
 /**
  * Подтверждения действий: /repair all, /heal (с шансом) и т.п.
@@ -19,8 +17,8 @@ import java.util.concurrent.ConcurrentHashMap;
 public class ConfirmManager {
 
     private static final long TIMEOUT_MS = 30_000;
-    /** Как часто чистить просроченные записи. */
-    private static final long CLEANUP_PERIOD_TICKS = 20L * 60;   // раз в минуту
+    /** Как часто чистить просроченные записи (мс). */
+    private static final long CLEANUP_PERIOD_MS = 60_000L;   // раз в минуту
 
     private final TerraCorePlugin plugin;
 
@@ -28,7 +26,7 @@ public class ConfirmManager {
     private final Map<UUID, Map<String, Long>> pending = new ConcurrentHashMap<>();
 
     /** Задача периодической очистки — чтобы можно было остановить. */
-    private BukkitTask cleanupTask;
+    private ScheduledTask cleanupTask;
 
     public ConfirmManager(@NotNull TerraCorePlugin plugin) {
         this.plugin = plugin;
@@ -39,22 +37,20 @@ public class ConfirmManager {
      * Повторный вызов безопасен — если задача уже активна, ничего не делает.
      */
     public void start() {
-        if (cleanupTask != null && !cleanupTask.isCancelled()) return;
-        cleanupTask = Bukkit.getScheduler().runTaskTimer(plugin, this::cleanupExpired,
-                CLEANUP_PERIOD_TICKS, CLEANUP_PERIOD_TICKS);
+        if (cleanupTask != null) return;
+        cleanupTask = Tasks.asyncTimer(plugin, CLEANUP_PERIOD_MS, CLEANUP_PERIOD_MS,
+                this::cleanupExpired);
     }
 
     /** Остановить периодическую очистку. Вызывать в onDisable. */
     public void stop() {
-        if (cleanupTask != null) {
-            cleanupTask.cancel();
-            cleanupTask = null;
-        }
+        Tasks.cancel(cleanupTask);
+        cleanupTask = null;
     }
 
     /** Запомнить ожидающее подтверждение. */
     public void expect(@NotNull Player player, @NotNull String action) {
-        pending.computeIfAbsent(player.getUniqueId(), k -> new ConcurrentHashMap<>())
+        pending.computeIfAbsent(player.getUniqueId(), _ -> new ConcurrentHashMap<>())
                 .put(action, System.currentTimeMillis() + TIMEOUT_MS);
     }
 

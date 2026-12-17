@@ -1,12 +1,11 @@
 package ru.terracraft.core.command.impl;
 
-import dev.jorel.commandapi.CommandAPICommand;
 import org.bukkit.Location;
 import org.bukkit.Sound;
-import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
 import ru.terracraft.core.TerraCorePlugin;
 import ru.terracraft.core.lang.LangKey;
+import ru.terracraft.core.command.core.Cmd;
 
 /**
  * /top — телепорт на самый верхний блок над игроком.
@@ -24,8 +23,8 @@ public class TopCommand {
     }
 
     public void register() {
-        new CommandAPICommand("top")
-                .withPermission(PERM)
+        new Cmd("top")
+                .permission(PERM)
                 .executesPlayer((player, args) -> {
                     Location loc = player.getLocation();
                     Location top = player.getWorld()

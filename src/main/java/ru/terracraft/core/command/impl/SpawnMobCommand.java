@@ -1,7 +1,5 @@
 package ru.terracraft.core.command.impl;
 
-import dev.jorel.commandapi.CommandAPICommand;
-import dev.jorel.commandapi.arguments.GreedyStringArgument;
 import io.papermc.paper.registry.RegistryAccess;
 import io.papermc.paper.registry.RegistryKey;
 import net.kyori.adventure.text.Component;
@@ -18,11 +16,10 @@ import org.jetbrains.annotations.Nullable;
 import ru.terracraft.core.TerraCorePlugin;
 import ru.terracraft.core.config.AdminToolsConfig;
 import ru.terracraft.core.lang.LangKey;
+import ru.terracraft.core.command.core.Arg;
+import ru.terracraft.core.command.core.Cmd;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Locale;
-import java.util.concurrent.CompletableFuture;
+import module java.base;
 
 public class SpawnMobCommand {
 
@@ -35,28 +32,25 @@ public class SpawnMobCommand {
     }
 
     public void register() {
-        new CommandAPICommand("spawnmob")
-                .withAliases("sm")
-                .withPermission(PERM)
-                .withArguments(new GreedyStringArgument("args")
-                        .replaceSuggestions((info, builder) -> {
-                            String current = info.currentInput();
-                            if (current.contains(" ")) {
-                                return CompletableFuture.completedFuture(builder.build());
-                            }
-
-                            String prefix = current.toLowerCase(Locale.ROOT);
-                            int count = 0;
-                            for (EntityType t : EntityType.values()) {
-                                if (!t.isSpawnable() || !t.isAlive()) continue;
-                                String name = t.getKey().getKey().toLowerCase(Locale.ROOT);
-                                if (name.startsWith(prefix)) {
-                                    builder.suggest(name);
-                                    if (++count >= 50) break;
-                                }
-                            }
-                            return CompletableFuture.completedFuture(builder.build());
-                        }))
+        new Cmd("spawnmob")
+                .aliases("sm")
+                .permission(PERM)
+                .arguments(Arg.greedy("args").suggests((ctx, builder) -> {
+                    String current = builder.getRemainingLowerCase();
+                    if (current.contains(" ")) {
+                        return builder.buildFuture();
+                    }
+                    int count = 0;
+                    for (EntityType t : EntityType.values()) {
+                        if (!t.isSpawnable() || !t.isAlive()) continue;
+                        String name = t.getKey().getKey().toLowerCase(Locale.ROOT);
+                        if (name.startsWith(current)) {
+                            builder.suggest(name);
+                            if (++count >= 50) break;
+                        }
+                    }
+                    return builder.buildFuture();
+                }))
                 .executesPlayer((player, args) -> {
                     String raw = (String) args.get("args");
                     if (raw == null || raw.isBlank()) {
@@ -144,12 +138,12 @@ public class SpawnMobCommand {
 
     private int clampCount(@Nullable Integer value, int maxCount) {
         if (value == null) return 1;
-        return Math.max(1, Math.min(value, maxCount));
+        return Math.clamp(value, 1, Math.max(1, maxCount));
     }
 
     private double clampHealth(@Nullable Integer value, int maxHealth) {
         if (value == null || value < 1) return -1;
-        return Math.min(value, maxHealth);
+        return Math.clamp(value, 1, Math.max(1, maxHealth));
     }
 
     private @Nullable Integer tryParseInt(@NotNull String s) {
@@ -177,40 +171,30 @@ public class SpawnMobCommand {
 
         Location base = player.getLocation();
         int spawned = 0;
+        ThreadLocalRandom rnd = ThreadLocalRandom.current();
 
         for (int i = 0; i < p.count(); i++) {
             Location loc = base.clone().add(
-                    (Math.random() - 0.5) * spread * 2,
+                    rnd.nextDouble(-spread, spread),
                     0,
-                    (Math.random() - 0.5) * spread * 2
+                    rnd.nextDouble(-spread, spread)
             );
 
-            Entity entity = player.getWorld().spawnEntity(loc, p.type());
-            if (!(entity instanceof LivingEntity living)) {
-                spawned++;
-                continue;
-            }
-
-            living.setRotation(base.getYaw(), 0);
-
-            if (p.name() != null && !p.name().isBlank()) {
-                living.customName(plugin.msg().mini().deserialize(p.name()));
-                living.setCustomNameVisible(true);
-            }
-
-            if (p.health() > 0) {
-                AttributeInstance maxHp = living.getAttribute(Attribute.MAX_HEALTH);
-                if (maxHp != null) {
-                    maxHp.setBaseValue(p.health());
-                    living.setHealth(p.health());
+            try {
+                Entity entity = player.getWorld().spawnEntity(loc, p.type());
+                if (entity instanceof LivingEntity living) {
+                    setup(living, base, p);
                 }
+                spawned++;
+            } catch (Exception e) {
+                plugin.getLogger().warning("spawnmob: не удалось заспавнить "
+                        + p.type().getKey().getKey() + ": " + e.getMessage());
             }
+        }
 
-            if (!p.variant().isEmpty()) {
-                applyVariant(living, p.variant());
-            }
-
-            spawned++;
+        if (spawned == 0) {
+            plugin.msg().send(player, LangKey.SPAWNMOB_INVALID_TYPE, "value", p.type().getKey().getKey());
+            return;
         }
 
         Component typeName = Component.translatable(p.type().translationKey());
@@ -226,7 +210,34 @@ public class SpawnMobCommand {
         plugin.stats().increment(player, "spawnmob");
     }
 
-    // ============ Варианты (без изменений) ============
+    private void setup(@NotNull LivingEntity living, @NotNull Location base, @NotNull ParsedArgs p) {
+        living.setRotation(base.getYaw(), 0);
+
+        if (p.name() != null && !p.name().isBlank()) {
+            Component custom;
+            try {
+                custom = plugin.msg().mini().deserialize(p.name());
+            } catch (Exception e) {
+                custom = Component.text(p.name());
+            }
+            living.customName(custom);
+            living.setCustomNameVisible(true);
+        }
+
+        if (p.health() > 0) {
+            AttributeInstance maxHp = living.getAttribute(Attribute.MAX_HEALTH);
+            if (maxHp != null) {
+                maxHp.setBaseValue(p.health());
+                living.setHealth(p.health());
+            }
+        }
+
+        if (!p.variant().isEmpty()) {
+            applyVariant(living, p.variant());
+        }
+    }
+
+    // ============ Варианты ============
 
     private void applyVariant(@NotNull LivingEntity living, @NotNull String variant) {
         if (variant.equals("baby") && living instanceof Ageable ageable) {
@@ -234,56 +245,41 @@ public class SpawnMobCommand {
             return;
         }
 
-        if (living instanceof Sheep sheep) {
-            DyeColor color = parseEnum(DyeColor.class, variant);
-            if (color != null) sheep.setColor(color);
-            return;
-        }
-
-        if (living instanceof Creeper creeper && variant.equals("powered")) {
-            creeper.setPowered(true);
-            return;
-        }
-
-        if (living instanceof Wolf wolf && variant.equals("angry")) {
-            wolf.setAngry(true);
-            return;
-        }
-
-        if (living instanceof Cat cat) {
-            Cat.Type type = parseCatType(variant);
-            if (type != null) cat.setCatType(type);
-            return;
-        }
-
-        if (living instanceof Horse horse) {
-            Horse.Color color = parseEnum(Horse.Color.class, variant);
-            if (color != null) {
-                horse.setColor(color);
-                return;
+        switch (living) {
+            case Sheep sheep -> {
+                DyeColor color = parseEnum(DyeColor.class, variant);
+                if (color != null) sheep.setColor(color);
             }
-            Horse.Style style = parseEnum(Horse.Style.class, variant);
-            if (style != null) horse.setStyle(style);
-            return;
-        }
-
-        if (living instanceof Fox fox) {
-            if (variant.equals("snow")) { fox.setFoxType(Fox.Type.SNOW); return; }
-            if (variant.equals("red"))  { fox.setFoxType(Fox.Type.RED);  return; }
-        }
-
-        if (living instanceof Rabbit rabbit) {
-            try {
-                Rabbit.Type type = Rabbit.Type.valueOf(variant.toUpperCase(Locale.ROOT));
-                rabbit.setRabbitType(type);
-            } catch (IllegalArgumentException ignored) {
-                // Неизвестный вариант
+            case Creeper creeper when variant.equals("powered") -> creeper.setPowered(true);
+            case Wolf wolf when variant.equals("angry") -> wolf.setAngry(true);
+            case Cat cat -> {
+                Cat.Type type = parseCatType(variant);
+                if (type != null) cat.setCatType(type);
             }
-            return;
-        }
-
-        if (living instanceof Bee bee && variant.equals("angry")) {
-            bee.setAnger(400);
+            case Horse horse -> {
+                Horse.Color color = parseEnum(Horse.Color.class, variant);
+                if (color != null) {
+                    horse.setColor(color);
+                    return;
+                }
+                Horse.Style style = parseEnum(Horse.Style.class, variant);
+                if (style != null) horse.setStyle(style);
+            }
+            case Fox fox -> {
+                if (variant.equals("snow")) fox.setFoxType(Fox.Type.SNOW);
+                else if (variant.equals("red")) fox.setFoxType(Fox.Type.RED);
+            }
+            case Rabbit rabbit -> {
+                try {
+                    rabbit.setRabbitType(Rabbit.Type.valueOf(variant.toUpperCase(Locale.ROOT)));
+                } catch (IllegalArgumentException _) {
+                    // Неизвестный вариант
+                }
+            }
+            case Bee bee when variant.equals("angry") -> bee.setAnger(400);
+            default -> {
+                // Вариант не поддерживается для этого типа
+            }
         }
     }
 

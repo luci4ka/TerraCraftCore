@@ -1,23 +1,19 @@
 package ru.terracraft.core.command.impl;
 
-import dev.jorel.commandapi.CommandAPICommand;
+import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
 import ru.terracraft.core.TerraCorePlugin;
 import ru.terracraft.core.command.util.Args;
 import ru.terracraft.core.lang.LangKey;
-import ru.terracraft.core.storage.PlayerCacheService;
+import ru.terracraft.core.lang.Placeholders;
+import ru.terracraft.core.util.Tasks;
+import ru.terracraft.core.command.core.Cmd;
 
-import java.time.Instant;
-import java.time.ZoneId;
-import java.time.format.DateTimeFormatter;
-import java.time.format.FormatStyle;
-import java.util.Locale;
-import java.util.UUID;
+import module java.base;
 
 public class SeenCommand {
 
@@ -33,9 +29,9 @@ public class SeenCommand {
     }
 
     public void register() {
-        new CommandAPICommand("seen")
-                .withPermission(PERM)
-                .withArguments(Args.playerArg("name"))
+        new Cmd("seen")
+                .permission(PERM)
+                .arguments(Args.playerArg("name"))
                 .executes((sender, args) -> {
                     String name = (String) args.get("name");
                     if (name == null || name.isBlank()) {
@@ -54,25 +50,28 @@ public class SeenCommand {
                         return;
                     }
 
-                    PlayerCacheService.PlayerData data = findByCache(name);
-                    long lastSeen;
-                    String displayName;
+                    // Поиск в кэше/БД — асинхронно, ответ — в главном потоке
+                    plugin.playerCache().findByNameAsync(name).thenAccept(data ->
+                            Tasks.sync(plugin, () -> {
+                                long lastSeen;
+                                String displayName;
 
-                    if (data != null) {
-                        lastSeen = data.lastSeen();
-                        displayName = data.name();
-                    } else {
-                        OfflinePlayer offline = Bukkit.getOfflinePlayer(name);
-                        if (!offline.hasPlayedBefore()) {
-                            plugin.msg().send(sender, LangKey.PLAYER_NOT_FOUND,
-                                    "player", name);
-                            return;
-                        }
-                        lastSeen = offline.getLastSeen();
-                        displayName = offline.getName() != null ? offline.getName() : name;
-                    }
+                                if (data != null) {
+                                    lastSeen = data.lastSeen();
+                                    displayName = data.name();
+                                } else {
+                                    OfflinePlayer offline = Bukkit.getOfflinePlayer(name);
+                                    if (!offline.hasPlayedBefore()) {
+                                        plugin.msg().send(sender, LangKey.PLAYER_NOT_FOUND,
+                                                "player", name);
+                                        return;
+                                    }
+                                    lastSeen = offline.getLastSeen();
+                                    displayName = offline.getName() != null ? offline.getName() : name;
+                                }
 
-                    showOffline(sender, displayName, lastSeen);
+                                showOffline(sender, displayName, lastSeen);
+                            }));
                 })
                 .register();
     }
@@ -96,7 +95,7 @@ public class SeenCommand {
         if (tooOld) {
             plugin.msg().sendRaw(sender, LangKey.SEEN_LONG_AGO, "player", displayName);
         } else {
-            String when = formatDuration(locale, diff);
+            Component when = formatDuration(locale, diff);
             plugin.msg().sendRaw(sender, LangKey.SEEN_RECENT,
                     "player", displayName, "value", when);
             plugin.msg().sendRaw(sender, LangKey.SEEN_LAST_JOIN,
@@ -106,20 +105,16 @@ public class SeenCommand {
         plugin.msg().sendRaw(sender, LangKey.SEEN_HEADER);
     }
 
-    private @Nullable PlayerCacheService.PlayerData findByCache(@NotNull String name) {
-        UUID uuid = plugin.playerCache().findUuidByName(name);
-        if (uuid == null) return null;
-        return plugin.playerCache().get(uuid);
-    }
-
     private @NotNull Locale senderLocale(@NotNull CommandSender sender) {
         return (sender instanceof Player p) ? p.locale() : Locale.US;
     }
 
-    private @NotNull String formatDuration(@NotNull Locale locale, long millis) {
+    private @NotNull Component formatDuration(@NotNull Locale locale, long millis) {
         if (millis < 0) {
-            String s = plugin.lang().raw(locale, LangKey.SEEN_JUST_NOW);
-            return s != null ? s : "just now";
+            if (plugin.lang().raw(locale, LangKey.SEEN_JUST_NOW) == null) {
+                return Component.text("just now");
+            }
+            return plugin.lang().component(locale, LangKey.SEEN_JUST_NOW);
         }
 
         long seconds = millis / 1000;
@@ -136,11 +131,10 @@ public class SeenCommand {
         else                  { key = LangKey.TIME_FORMAT_SECONDS; main = seconds; rest = 0; }
 
         String template = plugin.lang().raw(locale, key);
-        if (template == null) return main + "s";
+        if (template == null) return Component.text(main + "s");
 
-        return template
-                .replace("<value>", String.valueOf(main))
-                .replace("<rest>",  String.valueOf(rest));
+        return plugin.msg().mini().deserialize(template,
+                Placeholders.of("value", String.valueOf(main), "rest", String.valueOf(rest)));
     }
 
     private @NotNull String formatExact(long millis, @NotNull Locale locale) {

@@ -1,20 +1,20 @@
 package ru.terracraft.core.command.impl;
 
-import dev.jorel.commandapi.CommandAPICommand;
-import dev.jorel.commandapi.arguments.MultiLiteralArgument;
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
 import org.bukkit.Sound;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
+import net.kyori.adventure.text.Component;
 import ru.terracraft.core.TerraCorePlugin;
+import ru.terracraft.core.util.Tasks;
 import ru.terracraft.core.command.util.Args;
 import ru.terracraft.core.lang.LangKey;
+import ru.terracraft.core.command.core.Arg;
+import ru.terracraft.core.command.core.Cmd;
 
-import java.util.LinkedHashMap;
-import java.util.Locale;
-import java.util.Map;
+import module java.base;
 
 public class GamemodeCommand {
 
@@ -54,20 +54,20 @@ public class GamemodeCommand {
     }
 
     public void register() {
-        new CommandAPICommand("gamemode")
-                .withAliases("gm")
-                .withPermission(PERM_SELF)
-                .withArguments(new MultiLiteralArgument("mode", MODE_ARGS))
+        new Cmd("gamemode")
+                .aliases("gm")
+                .permission(PERM_SELF)
+                .arguments(Arg.literals("mode", MODE_ARGS))
                 .executesPlayer((player, args) -> {
                     apply(player, player, (String) args.get("mode"));
                 })
                 .register();
 
-        new CommandAPICommand("gamemode")
-                .withAliases("gm")
-                .withPermission(PERM_OTHERS)
-                .withArguments(new MultiLiteralArgument("mode", MODE_ARGS))
-                .withArguments(Args.playerArg("target"))
+        new Cmd("gamemode")
+                .aliases("gm")
+                .permission(PERM_OTHERS)
+                .arguments(Arg.literals("mode", MODE_ARGS))
+                .arguments(Args.playerArg("target"))
                 .executes((sender, args) -> {
                     String name = (String) args.get("target");
                     Player target = Bukkit.getPlayerExact(name);
@@ -75,7 +75,9 @@ public class GamemodeCommand {
                         plugin.msg().send(sender, LangKey.PLAYER_NOT_FOUND, "player", name);
                         return;
                     }
-                    apply(sender, target, (String) args.get("mode"));
+                    Tasks.forPlayer(plugin, target, () -> {
+                        apply(sender, target, (String) args.get("mode"));
+                    });
                 })
                 .register();
     }
@@ -94,12 +96,10 @@ public class GamemodeCommand {
             target.setGameMode(prev);
             plugin.gamemodes().setCurrent(target, prev);
 
-            String localizedName = plugin.lang().raw(target.locale(), langKeyOf(prev));
-            if (localizedName == null) localizedName = prev.name().toLowerCase(Locale.ROOT);
+            Component localizedName = localizedName(prev, target.locale());
 
             if (!target.equals(sender)) {
-                String senderName = plugin.lang().raw(senderLocale(sender), langKeyOf(prev));
-                if (senderName == null) senderName = prev.name().toLowerCase(Locale.ROOT);
+                Component senderName = localizedName(prev, senderLocale(sender));
 
                 plugin.msg().send(sender, LangKey.GAMEMODE_RESTORED,
                         "player", target.getName(),
@@ -127,11 +127,8 @@ public class GamemodeCommand {
         target.setGameMode(parsed);
         plugin.gamemodes().setCurrent(target, parsed);
 
-        String senderName = plugin.lang().raw(senderLocale(sender), langKeyOf(parsed));
-        String targetName = plugin.lang().raw(target.locale(), langKeyOf(parsed));
-
-        if (senderName == null) senderName = parsed.name().toLowerCase(Locale.ROOT);
-        if (targetName == null) targetName = parsed.name().toLowerCase(Locale.ROOT);
+        Component senderName = localizedName(parsed, senderLocale(sender));
+        Component targetName = localizedName(parsed, target.locale());
 
         if (target.equals(sender)) {
             plugin.msg().send(sender, LangKey.GAMEMODE_SET_SELF, "value", senderName);
@@ -151,6 +148,15 @@ public class GamemodeCommand {
 
     private @NotNull Locale senderLocale(@NotNull CommandSender sender) {
         return (sender instanceof Player p) ? p.locale() : Locale.US;
+    }
+
+    /** Локализованное имя режима как готовый Component (безопасная подстановка). */
+    private @NotNull Component localizedName(@NotNull GameMode mode, @NotNull Locale locale) {
+        LangKey key = langKeyOf(mode);
+        if (plugin.lang().raw(locale, key) == null) {
+            return Component.text(mode.name().toLowerCase(Locale.ROOT));
+        }
+        return plugin.lang().component(locale, key);
     }
 
     private @NotNull LangKey langKeyOf(@NotNull GameMode mode) {

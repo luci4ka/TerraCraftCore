@@ -1,6 +1,5 @@
 package ru.terracraft.core.command.impl;
 
-import dev.jorel.commandapi.CommandAPICommand;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Sound;
 import org.bukkit.entity.Player;
@@ -10,6 +9,7 @@ import org.jetbrains.annotations.Nullable;
 import ru.terracraft.core.TerraCorePlugin;
 import ru.terracraft.core.config.CommandKey;
 import ru.terracraft.core.lang.LangKey;
+import ru.terracraft.core.command.core.Cmd;
 
 /**
  * Универсальная команда для открытия верстаков.
@@ -48,8 +48,8 @@ public class WorkstationCommand {
     }
 
     public void register() {
-        CommandAPICommand cmd = new CommandAPICommand(commandName)
-                .withPermission("terracraft.core." + commandName)
+        Cmd cmd = new Cmd(commandName)
+                .permission("terracraft.core." + commandName)
                 .executesPlayer((player, args) -> {
                     if (isWorldDisabled(player)) {
                         plugin.msg().send(player, LangKey.WORKBENCH_DISABLED_WORLD);
@@ -69,7 +69,7 @@ public class WorkstationCommand {
                 });
 
         if (alias != null) {
-            cmd.withAliases(alias);
+            cmd.aliases(alias);
         }
 
         cmd.register();

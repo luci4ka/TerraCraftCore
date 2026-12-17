@@ -1,13 +1,12 @@
 package ru.terracraft.core.command.impl;
 
-import dev.jorel.commandapi.CommandAPICommand;
 import org.bukkit.Material;
 import org.bukkit.Sound;
-import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.jetbrains.annotations.NotNull;
 import ru.terracraft.core.TerraCorePlugin;
 import ru.terracraft.core.lang.LangKey;
+import ru.terracraft.core.command.core.Cmd;
 
 /**
  * /more — пополнить стак в руке до максимума.
@@ -25,9 +24,9 @@ public class MoreCommand {
     }
 
     public void register() {
-        new CommandAPICommand("more")
-                .withAliases("stack")
-                .withPermission(PERM)
+        new Cmd("more")
+                .aliases("stack")
+                .permission(PERM)
                 .executesPlayer((player, args) -> {
                     ItemStack item = player.getInventory().getItemInMainHand();
 

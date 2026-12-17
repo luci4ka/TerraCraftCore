@@ -16,6 +16,7 @@
 
 # ============ 1. General ============
 "prefix": "<gradient:#00d4ff:#7b2ff7><bold>Core</bold></gradient> <dark_gray>»</dark_gray> <reset>"
+"player.only": "<red>✖</red> <white>This command is for players only."
 "no.permission": "<red>✖</red> <white>No permission."
 "player.not.found": "<red>✖</red> <white>Player <aqua><player></aqua> not found."
 "invalid.argument": "<red>✖</red> <white>Invalid argument: <gold><value></gold>"

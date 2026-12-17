@@ -2,7 +2,7 @@
 
 [![Build Status](https://github.com/luci4ka/TerraCraftCore/actions/workflows/release.yml/badge.svg)](https://github.com/luci4ka/TerraCraftCore/actions/workflows/release.yml)
 [![Java](https://img.shields.io/badge/Java-25-orange.svg)](https://openjdk.org/projects/jdk/25/)
-[![Paper](https://img.shields.io/badge/Paper-1.21.11-blue.svg)](https://papermc.io/)
+[![Paper](https://img.shields.io/badge/Paper-26.2-blue.svg)](https://papermc.io/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![JitPack](https://img.shields.io/badge/JitPack-ready-brightgreen.svg)](https://jitpack.io/#luci4ka/TerraCraftCore)
 
@@ -91,9 +91,9 @@
 
 | Компонент          | Версия                                                                        |
 |--------------------|-------------------------------------------------------------------------------|
-| **Java**           | 25+                                                                           |
-| **Paper**          | 1.21.11+ (используется `RegistryAccess`, `GameRules`, `MenuType.create(...)`) |
-| **CommandAPI**     | 12.1.0+ (обязательно)                                                         |
+| **Java**           | 25+ (module imports, virtual threads, pattern matching, `_`-переменные)      |
+| **Paper**          | 26.2+ (`api-version: '26.2'`; `RegistryAccess`, `MenuType.create(...)`, Dialog API, Data Components, регион-планировщики) |
+| **Folia**          | поддерживается (`folia-supported: true`, региональные планировщики)            |
 | **MineSQL**        | 1.4.2+ (обязательно)                                                          |
 | **PlaceholderAPI** | 2.12.3+ (опционально)                                                         |
 
@@ -103,8 +103,7 @@
 
 1. Скачайте `TerraCraftCore-x.y.z.jar` из [Releases](https://github.com/luci4ka/TerraCraftCore/releases).
 2. Положите в `plugins/`.
-3. Установите [CommandAPI](https://www.spigotmc.org/resources/commandapi.79504/) версии **12.1.0+**.
-4. Установите [MineSQL](https://github.com/CarmJos/MineSQL) и настройте источник `terracore` в `plugins/MineSQL/config.yml`:
+3. Установите [MineSQL](https://github.com/CarmJos/MineSQL) и настройте источник `terracore` в `plugins/MineSQL/config.yml`:
    ```yaml
    sources:
      terracore:
@@ -115,8 +114,8 @@
        username: terra
        password: change_me
    ```
-5. (Опционально) Установите [PlaceholderAPI](https://www.spigotmc.org/resources/placeholderapi.6245/).
-6. Запустите сервер — создастся:
+4. (Опционально) Установите [PlaceholderAPI](https://www.spigotmc.org/resources/placeholderapi.6245/).
+5. Запустите сервер — создастся:
    ```
    plugins/TerraCraftCore/
    ├── config.yml
@@ -124,8 +123,11 @@
        ├── en_us.yml
        └── ru_ru.yml
    ```
-7. Настройте `config.yml` под себя.
-8. `/tc reload` — перечитать конфиг и языки без рестарта.
+6. Настройте `config.yml` под себя.
+7. `/tc reload` — перечитать конфиг и языки без рестарта.
+
+> Команды регистрируются нативно через Paper Brigadier (`LifecycleEvents.COMMANDS`) —
+> **CommandAPI больше не требуется**.
 
 ---
 
@@ -459,7 +461,7 @@ repositories {
 }
 
 dependencies {
-    compileOnly 'com.github.luci4ka:TerraCraftCore:v1.0.3:api'
+    compileOnly 'com.github.luci4ka:TerraCraftCore:v1.1.0:api'
 }
 ```
 
@@ -582,7 +584,10 @@ if (api != null && api.isAfk(player)) {
 
 ## 🛡 Права
 
-Все права начинаются с `terracraft.core.`. Основные:
+Все права начинаются с `terracraft.core.` и **объявлены в `paper-plugin.yml`**
+(секция `permissions`, `default: op`) — видны в `/plugins` и в плагинах прав.
+
+Основные:
 
 - `terracraft.core.use` — доступ к `/tc`.
 - `terracraft.core.reload` — `/tc reload`.
@@ -624,8 +629,8 @@ cd TerraCraftCore
 ./gradlew clean test build
 
 # JAR появится в:
-# build/libs/TerraCraftCore-1.0.3.jar       ← толстый (для сервера)
-# build/libs/TerraCraftCore-1.0.3-api.jar   ← тонкий (для compileOnly)
+# build/libs/TerraCraftCore-1.1.0.jar       ← толстый (для сервера)
+# build/libs/TerraCraftCore-1.1.0-api.jar   ← тонкий (для compileOnly)
 ```
 
 ### Windows
@@ -636,14 +641,14 @@ cd TerraCraftCore
 
 ### Что внутри JAR
 
-**Толстый JAR (`TerraCraftCore-1.0.3.jar`):**
+**Толстый JAR (`TerraCraftCore-1.1.0.jar`):**
 - Ваш код (`ru.terracraft.core.*`, `ru.terracraft.api.*`).
 - Релоцированные зависимости:
     - `ru.terracraft.core.libs.bstats`
     - `ru.terracraft.core.libs.configlib`
     - `ru.terracraft.core.libs.updater`
 
-**Тонкий JAR (`TerraCraftCore-1.0.3-api.jar`):**
+**Тонкий JAR (`TerraCraftCore-1.1.0-api.jar`):**
 - Только ваш код (`ru.terracraft.core.*`, `ru.terracraft.api.*`).
 - **Нет** `bstats`, `configlib`, `updater` — только API.
 
@@ -666,10 +671,15 @@ cd TerraCraftCore
 
 ### Что тестируется
 
-| Класс                | Что проверяет                                                          |
-|----------------------|------------------------------------------------------------------------|
-| `ConfirmManagerTest` | `consume`/`cancel`/`clear`/`expire`                                    |
-| `LangManagerTest`    | Каскад локалей, полнота `.yml` (все `LangKey` есть в `en_US` и `ru_RU`) |
+| Класс                   | Что проверяет                                                          |
+|-------------------------|------------------------------------------------------------------------|
+| `ConfirmManagerTest`    | `consume`/`cancel`/`clear`/`expire`                                    |
+| `LangManagerTest`       | Каскад локалей, полнота `.yml`, append-only дописывание ключей          |
+| `CoreManagersTest`      | God/Fly/Vanish/Gamemode/AFK, кулдауны в памяти, кэш почты              |
+| `PlaceholdersTest`      | Защита от MiniMessage-инъекций (`unparsed`-плейсхолдеры)               |
+| `PlaceholderHookTest`   | PAPI-плейсхолдеры (switch-диспетчер, кулдауны, `/gc`-ключи)            |
+| `StorageIntegrationTest`| H2 + EasySQL: миграция, состояния, кулдауны, почта, кэш, статистика    |
+| `NativeCommandsTest`    | Brigadier: права, алиасы, аргументы, слияние команд, player-only        |
 
 ---
 
@@ -689,21 +699,24 @@ ru.terracraft
 │   │   ├── impl/              — ~40 команд
 │   │   └── util/Args          — хелпер аргументов
 │   ├── config/                — AdminToolsConfig, ConfigManager
-│   ├── lang/                  — LangKey, LangManager, MessageService
+│   ├── lang/                  — LangKey, LangManager, MessageService, Placeholders (unparsed)
 │   ├── listener/              — God, Vanish, Join, Quit, Afk
 │   ├── manager/               — God, Fly, Vanish, Gamemode, AFK, Cooldown, Confirm
 │   ├── storage/               — StorageManager, StateStore, Stats, PlayerCache, Mail
 │   ├── hook/                  — PlaceholderAPI, UpdateNotifier
 │   ├── task/                  — VanishTask, AfkTask
-│   └── util/                  — StartupBanner
+│   └── util/                  — StartupBanner, Tasks (Paper schedulers)
 ```
 
 ### Thread-safety
 
-- **`MessageService`** — `runOnMainThread` для всех Bukkit-вызовов.
-- **Менеджеры** — `ConcurrentHashMap`, чтение из любого потока.
-- **`StateStore`/`StatsService`/`PlayerCacheService`** — `runTaskAsynchronously` для записи.
-- **`StorageManager`** — пул MineSQL, `try (SQLQuery q = ...)`.
+- **`MessageService` / `Tasks`** — `Tasks.sync(...)` (GlobalRegionScheduler) для всех Bukkit-вызовов;
+  периодические задачи — `GlobalRegionScheduler` / `AsyncScheduler` / `EntityScheduler` (Paper).
+- **Менеджеры** — `ConcurrentHashMap`, чтение из любого потока; кулдауны и почта — in-memory кэш
+  с фоновым `preload` (в игровом потоке запросов в БД нет).
+- **`StateStore`/`StatsService`/`PlayerCacheService`/`MailService`** — чтение `*Async`,
+  запись через `StorageManager.queryAsync/updateAsync`.
+- **`StorageManager`** — пул **виртуальных потоков** (`Thread.ofVirtual()`), `try (SQLQuery q = ...)`.
 
 ---
 
@@ -716,7 +729,6 @@ ru.terracraft
 ## 🙏 Благодарности
 
 - [PaperMC](https://papermc.io/) — за отличный сервер.
-- [CommandAPI](https://www.spigotmc.org/resources/commandapi.79504/) — за удобную регистрацию команд.
 - [MockBukkit](https://github.com/MockBukkit/MockBukkit) — за тесты без сервера.
 - [ConfigLib](https://github.com/Exlll/ConfigLib) — за YAML-конфиг из record.
 - [Adventure](https://docs.advntr.dev/) — за MiniMessage.

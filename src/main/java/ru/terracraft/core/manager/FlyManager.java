@@ -7,10 +7,7 @@ import org.jetbrains.annotations.NotNull;
 import ru.terracraft.api.event.TerraFlyChangeEvent;
 import ru.terracraft.core.storage.StateStore;
 
-import java.util.Collections;
-import java.util.Set;
-import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
+import module java.base;
 
 public class FlyManager {
 
@@ -24,12 +21,6 @@ public class FlyManager {
     }
 
     // ============ API ============
-
-    /** @deprecated используйте {@link #isFlying(UUID)} — работает и для офлайн. */
-    @Deprecated
-    public boolean isFlying(@NotNull Player player) {
-        return isFlying(player.getUniqueId());
-    }
 
     /** Работает и для офлайн-игроков (читает in-memory set). */
     public boolean isFlying(@NotNull UUID uuid) {
@@ -72,9 +63,12 @@ public class FlyManager {
         store.clear(uuid, KEY);
     }
 
-    public void restore(@NotNull Player player) {
-        if (store.get(player.getUniqueId(), KEY)) {
-            flying.add(player.getUniqueId());
+    /**
+     * Применить состояние, заранее прочитанное из БД (фоновая загрузка в PlayerJoinListener).
+     */
+    public void applyRestored(@NotNull UUID uuid, boolean enabled) {
+        if (enabled) {
+            flying.add(uuid);
         }
     }
 

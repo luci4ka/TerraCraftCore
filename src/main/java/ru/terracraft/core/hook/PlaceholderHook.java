@@ -1,12 +1,9 @@
 package ru.terracraft.core.hook;
 
 import me.clip.placeholderapi.expansion.PlaceholderExpansion;
-import org.bukkit.Bukkit;
 import org.bukkit.OfflinePlayer;
-import org.bukkit.World;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeInstance;
-import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -14,15 +11,18 @@ import ru.terracraft.core.TerraCorePlugin;
 import ru.terracraft.core.config.AdminToolsConfig;
 import ru.terracraft.core.config.CommandKey;
 import ru.terracraft.core.lang.LangKey;
+import ru.terracraft.core.util.ServerMetrics;
 
-import java.time.Duration;
-import java.util.Locale;
-import java.util.StringJoiner;
+import module java.base;
 
 /**
  * Внутренний PlaceholderAPI-расширение TerraCore.
  *
  * <p>Плейсхолдеры — см. javadoc в классе, раздел «PAPI».
+ *
+ * <p>Диспетчер построен на {@code switch} по ключу; тяжёлые серверные метрики
+ * ({@code gc_chunks}, {@code gc_entities}) берутся из общего кэша
+ * {@link ServerMetrics}.
  *
  * <p>Если PlaceholderAPI нет — этот класс не регистрируется.
  */
@@ -69,111 +69,75 @@ public class PlaceholderHook extends PlaceholderExpansion {
     public @Nullable String onRequest(OfflinePlayer player, @NotNull String params) {
         String key = params.toLowerCase(Locale.ROOT);
 
-        // ==== Общие (не требуют игрока) ====
-        if (key.equals("vanished_count")) return String.valueOf(plugin.vanish().size());
-        if (key.equals("god_count"))      return String.valueOf(plugin.gods().size());
-        if (key.equals("fly_count"))      return String.valueOf(plugin.fly().size());
-        if (key.equals("vanished_list"))  return vanishedList();
+        // ==== Ключи, не требующие игрока ====
+        String global = globalPlaceholder(key);
+        if (global != null) return global;
 
-        // ==== Конфиг (не требует игрока) ====
-        AdminToolsConfig cfg = plugin.config().get();
-        if (key.equals("enchant_max"))      return String.valueOf(cfg.enchant().maxLevel());
-        if (key.equals("give_max"))         return String.valueOf(cfg.give().maxAmount());
-        if (key.equals("spawnmob_max"))     return String.valueOf(cfg.spawnMob().maxCount());
-        if (key.equals("near_radius"))      return String.valueOf(cfg.near().defaultRadius());
-        if (key.equals("compass_duration")) return String.valueOf(cfg.compass().durationSeconds());
-
-        // ==== /gc — сервер (не требует игрока) ====
-        if (key.equals("gc_tps")) {
-            double[] tps = Bukkit.getServer().getTPS();
-            return String.format(Locale.ROOT, "%.2f, %.2f, %.2f", tps[0], tps[1], tps[2]);
+        // ==== Кулдауны: cooldown_<command>[_raw] ====
+        if (key.startsWith(COOLDOWN_PREFIX)) {
+            return cooldownPlaceholder(player, key);
         }
-        if (key.equals("gc_tps_1m"))  return String.format(Locale.ROOT, "%.2f", Bukkit.getServer().getTPS()[0]);
-        if (key.equals("gc_tps_5m"))  return String.format(Locale.ROOT, "%.2f", Bukkit.getServer().getTPS()[1]);
-        if (key.equals("gc_tps_15m")) return String.format(Locale.ROOT, "%.2f", Bukkit.getServer().getTPS()[2]);
 
-        if (key.equals("gc_tps_color"))   return tpsColor(Bukkit.getServer().getTPS()[0]);
-        if (key.equals("gc_tps_colored")) return tpsColored(Bukkit.getServer().getTPS()[0]);
-
-        if (key.equals("gc_memory_used"))    return String.valueOf(memoryUsedMb());
-        if (key.equals("gc_memory_max"))     return String.valueOf(memoryMaxMb());
-        if (key.equals("gc_memory_free"))    return String.valueOf(memoryMaxMb() - memoryUsedMb());
-        if (key.equals("gc_memory_percent")) return String.valueOf(memoryPercent());
-        if (key.equals("gc_memory_colored")) return memoryColored();
-
-        if (key.equals("gc_chunks"))   return String.valueOf(loadedChunks());
-        if (key.equals("gc_entities")) return String.valueOf(loadedEntities());
-
-        if (key.equals("gc_uptime"))         return uptimeFormatted();
-        if (key.equals("gc_uptime_seconds")) return String.valueOf(uptimeSeconds());
-        if (key.equals("gc_uptime_minutes")) return String.valueOf(uptimeSeconds() / 60);
-        if (key.equals("gc_uptime_hours"))   return String.valueOf(uptimeSeconds() / 3600);
-
-        // ==== Требуется игрок ====
+        // ==== Остальные требуют онлайн-игрока ====
         if (player == null || !player.isOnline()) return null;
         Player online = player.getPlayer();
         if (online == null) return null;
 
-        // ==== Состояния ====
-        if (key.equals("god"))      return String.valueOf(plugin.gods().isGod(online));
-        if (key.equals("fly"))      return String.valueOf(plugin.fly().isFlying(online));
-        if (key.equals("vanished")) return String.valueOf(plugin.vanish().isVanished(online));
+        return playerPlaceholder(online, key);
+    }
 
-        // ==== Почта ====
-        if (key.equals("mail_unread")) return String.valueOf(plugin.mail().unreadCount(online.getUniqueId()));
+    // ============ Глобальные ключи ============
 
-        // ==== Данные игрока ====
-        if (key.equals("ping"))             return String.valueOf(online.getPing());
-        if (key.equals("ping_color"))       return pingColor(online.getPing());
-        if (key.equals("ping_colored"))     return pingColored(online.getPing());
-        if (key.equals("world"))            return online.getWorld().getName();
-        if (key.equals("gamemode"))         return localizedGamemode(online);
-        if (key.equals("gamemode_id"))      return online.getGameMode().name();
-        if (key.equals("health"))           return String.format(Locale.ROOT, "%.1f", online.getHealth());
-        if (key.equals("health_hearts"))    return String.format(Locale.ROOT, "%.1f", online.getHealth() / 2.0);
-        if (key.equals("health_percent"))   return String.format(Locale.ROOT, "%.0f", healthPercent(online));
-        if (key.equals("food"))             return String.valueOf(online.getFoodLevel());
-        if (key.equals("saturation"))       return String.format(Locale.ROOT, "%.1f", online.getSaturation());
-        if (key.equals("level"))            return String.valueOf(online.getLevel());
-        if (key.equals("exp"))              return String.format(Locale.ROOT, "%.2f", online.getExp());
-        if (key.equals("walk_speed"))       return String.format(Locale.ROOT, "%.2f", online.getWalkSpeed());
-        if (key.equals("fly_speed"))        return String.format(Locale.ROOT, "%.2f", online.getFlySpeed());
+    private @Nullable String globalPlaceholder(@NotNull String key) {
+        if (key.startsWith("gc_")) return gcPlaceholder(key);
 
-        // ==== Горение / заморозка ====
-        if (key.equals("fire_ticks"))   return String.valueOf(online.getFireTicks());
-        if (key.equals("freeze_ticks")) return String.valueOf(online.getFreezeTicks());
-        if (key.equals("burning"))      return String.valueOf(online.getFireTicks() > 0);
-        if (key.equals("frozen"))       return String.valueOf(online.getFreezeTicks() > 0);
-
-        // ==== Время и погода мира ====
-        if (key.equals("world_time"))         return String.valueOf(online.getWorld().getTime());
-        if (key.equals("world_time_name"))    return worldTimeName(online);
-        if (key.equals("world_weather"))      return worldWeatherKey(online);
-        if (key.equals("world_weather_name")) return worldWeatherName(online);
-
-        // ==== Компас ====
-        if (key.equals("compass"))           return compassKey(online);
-        if (key.equals("compass_localized")) return compassLocalized(online);
-        if (key.equals("compass_sector"))    return String.valueOf(compassSector(online));
-
-        // ==== Кулдауны ====
-        if (key.startsWith(COOLDOWN_PREFIX)) {
-            String rest = key.substring(COOLDOWN_PREFIX.length());
-            boolean raw = rest.endsWith(COOLDOWN_RAW_SUFFIX);
-            if (raw) rest = rest.substring(0, rest.length() - COOLDOWN_RAW_SUFFIX.length());
-
-            CommandKey commandKey = parseCommandKey(rest);
-            if (commandKey == null) return null;
-
-            int remaining = plugin.cooldowns().remaining(online, commandKey);
-            if (raw) return String.valueOf(remaining == 0 ? 0 : remaining - 1);
-            return String.valueOf(remaining);
-        }
-
-        return null;
+        AdminToolsConfig cfg = plugin.config().get();
+        return switch (key) {
+            case "vanished_count"  -> String.valueOf(plugin.vanish().size());
+            case "god_count"       -> String.valueOf(plugin.gods().size());
+            case "fly_count"       -> String.valueOf(plugin.fly().size());
+            case "vanished_list"   -> vanishedList();
+            case "enchant_max"     -> String.valueOf(cfg.enchant().maxLevel());
+            case "give_max"        -> String.valueOf(cfg.give().maxAmount());
+            case "spawnmob_max"    -> String.valueOf(cfg.spawnMob().maxCount());
+            case "near_radius"     -> String.valueOf(cfg.near().defaultRadius());
+            case "compass_duration" -> String.valueOf(cfg.compass().durationSeconds());
+            default -> null;
+        };
     }
 
     // ============ /gc — сервер ============
+
+    private @Nullable String gcPlaceholder(@NotNull String key) {
+        // Аптайм не требует снимка метрик
+        switch (key) {
+            case "gc_uptime" -> { return uptimeFormatted(); }
+            case "gc_uptime_seconds" -> { return String.valueOf(uptimeSeconds()); }
+            case "gc_uptime_minutes" -> { return String.valueOf(uptimeSeconds() / 60); }
+            case "gc_uptime_hours"   -> { return String.valueOf(uptimeSeconds() / 3600); }
+            default -> { }
+        }
+
+        ServerMetrics.Snapshot s = ServerMetrics.snapshot();
+        String tpsLine = String.format(Locale.ROOT, "%.2f, %.2f, %.2f", s.tps1(), s.tps5(), s.tps15());
+
+        return switch (key) {
+            case "gc_tps"             -> tpsLine;
+            case "gc_tps_1m"          -> String.format(Locale.ROOT, "%.2f", s.tps1());
+            case "gc_tps_5m"          -> String.format(Locale.ROOT, "%.2f", s.tps5());
+            case "gc_tps_15m"         -> String.format(Locale.ROOT, "%.2f", s.tps15());
+            case "gc_tps_color"       -> tpsColor(s.tps1());
+            case "gc_tps_colored"     -> "<" + tpsColor(s.tps1()) + ">" + tpsLine + "</" + tpsColor(s.tps1()) + ">";
+            case "gc_memory_used"     -> String.valueOf(s.usedMb());
+            case "gc_memory_max"      -> String.valueOf(s.maxMb());
+            case "gc_memory_free"     -> String.valueOf(s.maxMb() - s.usedMb());
+            case "gc_memory_percent"  -> String.valueOf(s.memoryPercent());
+            case "gc_memory_colored"  -> memoryColored(s.memoryPercent());
+            case "gc_chunks"          -> String.valueOf(s.chunks());
+            case "gc_entities"        -> String.valueOf(s.entities());
+            default -> null;
+        };
+    }
 
     private @NotNull String tpsColor(double tps) {
         if (tps >= TPS_GOOD)   return "green";
@@ -181,53 +145,12 @@ public class PlaceholderHook extends PlaceholderExpansion {
         return "red";
     }
 
-    private @NotNull String tpsColored(double tps) {
-        String color = tpsColor(tps);
-        double[] arr = Bukkit.getServer().getTPS();
-        String value = String.format(Locale.ROOT, "%.2f, %.2f, %.2f", arr[0], arr[1], arr[2]);
-        return "<" + color + ">" + value + "</" + color + ">";
-    }
-
-    private long memoryUsedMb() {
-        Runtime rt = Runtime.getRuntime();
-        return (rt.totalMemory() - rt.freeMemory()) / 1024 / 1024;
-    }
-
-    private long memoryMaxMb() {
-        return Runtime.getRuntime().maxMemory() / 1024 / 1024;
-    }
-
-    private int memoryPercent() {
-        long max = memoryMaxMb();
-        if (max <= 0) return 0;
-        return (int) Math.round(memoryUsedMb() * 100.0 / max);
-    }
-
-    private @NotNull String memoryColored() {
-        int p = memoryPercent();
+    private @NotNull String memoryColored(int percent) {
         String color;
-        if (p <= MEM_GOOD)        color = "green";
-        else if (p <= MEM_MEDIUM) color = "yellow";
-        else                      color = "red";
-        return "<" + color + ">" + p + "%</" + color + ">";
-    }
-
-    private int loadedChunks() {
-        int chunks = 0;
-        for (World w : Bukkit.getWorlds()) {
-            chunks += w.getLoadedChunks().length;
-        }
-        return chunks;
-    }
-
-    private int loadedEntities() {
-        int entities = 0;
-        for (World w : Bukkit.getWorlds()) {
-            for (Entity ignored : w.getEntities()) {
-                entities++;
-            }
-        }
-        return entities;
+        if (percent <= MEM_GOOD)        color = "green";
+        else if (percent <= MEM_MEDIUM) color = "yellow";
+        else                            color = "red";
+        return "<" + color + ">" + percent + "%</" + color + ">";
     }
 
     private long uptimeSeconds() {
@@ -239,6 +162,80 @@ public class PlaceholderHook extends PlaceholderExpansion {
         Duration d = Duration.ofMillis(ms);
         return String.format(Locale.ROOT, "%dh %dm %ds",
                 d.toHours(), d.toMinutesPart(), d.toSecondsPart());
+    }
+
+    // ============ Ключи игрока ============
+
+    private @Nullable String playerPlaceholder(@NotNull Player online, @NotNull String key) {
+        int ping = -1;
+        if (key.startsWith("ping")) ping = online.getPing();
+
+        return switch (key) {
+            // Состояния
+            case "god"      -> String.valueOf(plugin.gods().isGod(online));
+            case "fly"      -> String.valueOf(plugin.fly().isFlying(online.getUniqueId()));
+            case "vanished" -> String.valueOf(plugin.vanish().isVanished(online));
+
+            // Почта (неблокирующий кэш)
+            case "mail_unread" -> String.valueOf(plugin.mail().unreadCount(online.getUniqueId()));
+
+            // Пинг
+            case "ping"         -> String.valueOf(ping);
+            case "ping_color"   -> pingColor(ping);
+            case "ping_colored" -> pingColored(ping);
+
+            // Базовые данные
+            case "world"          -> online.getWorld().getName();
+            case "gamemode"       -> localizedGamemode(online);
+            case "gamemode_id"    -> online.getGameMode().name();
+            case "health"         -> String.format(Locale.ROOT, "%.1f", online.getHealth());
+            case "health_hearts"  -> String.format(Locale.ROOT, "%.1f", online.getHealth() / 2.0);
+            case "health_percent" -> String.format(Locale.ROOT, "%.0f", healthPercent(online));
+            case "food"           -> String.valueOf(online.getFoodLevel());
+            case "saturation"     -> String.format(Locale.ROOT, "%.1f", online.getSaturation());
+            case "level"          -> String.valueOf(online.getLevel());
+            case "exp"            -> String.format(Locale.ROOT, "%.2f", online.getExp());
+            case "walk_speed"     -> String.format(Locale.ROOT, "%.2f", online.getWalkSpeed());
+            case "fly_speed"      -> String.format(Locale.ROOT, "%.2f", online.getFlySpeed());
+
+            // Горение / заморозка
+            case "fire_ticks"   -> String.valueOf(online.getFireTicks());
+            case "freeze_ticks" -> String.valueOf(online.getFreezeTicks());
+            case "burning"      -> String.valueOf(online.getFireTicks() > 0);
+            case "frozen"       -> String.valueOf(online.getFreezeTicks() > 0);
+
+            // Время и погода мира
+            case "world_time"         -> String.valueOf(online.getWorld().getTime());
+            case "world_time_name"    -> worldTimeName(online);
+            case "world_weather"      -> worldWeatherKey(online);
+            case "world_weather_name" -> worldWeatherName(online);
+
+            // Компас
+            case "compass"           -> compassKey(online);
+            case "compass_localized" -> compassLocalized(online);
+            case "compass_sector"    -> String.valueOf(compassSector(online));
+
+            default -> null;
+        };
+    }
+
+    // ============ Кулдауны ============
+
+    private @Nullable String cooldownPlaceholder(@Nullable OfflinePlayer player, @NotNull String key) {
+        if (player == null || !player.isOnline()) return null;
+        Player online = player.getPlayer();
+        if (online == null) return null;
+
+        String rest = key.substring(COOLDOWN_PREFIX.length());
+        boolean raw = rest.endsWith(COOLDOWN_RAW_SUFFIX);
+        if (raw) rest = rest.substring(0, rest.length() - COOLDOWN_RAW_SUFFIX.length());
+
+        CommandKey commandKey = parseCommandKey(rest);
+        if (commandKey == null) return null;
+
+        int remaining = plugin.cooldowns().remaining(online, commandKey);
+        if (raw) return String.valueOf(remaining == 0 ? 0 : remaining - 1);
+        return String.valueOf(remaining);
     }
 
     // ============ Ping ============
@@ -271,8 +268,7 @@ public class PlaceholderHook extends PlaceholderExpansion {
     private @NotNull String worldTimeName(@NotNull Player player) {
         long ticks = player.getWorld().getTime() % 24000L;
         LangKey key;
-        if      (ticks < 1500)  key = LangKey.TIME_NAME_DAY;
-        else if (ticks < 9000)  key = LangKey.TIME_NAME_DAY;
+        if      (ticks < 9000)  key = LangKey.TIME_NAME_DAY;
         else if (ticks < 12000) key = LangKey.TIME_NAME_NOON;
         else if (ticks < 13800) key = LangKey.TIME_NAME_DUSK;
         else if (ticks < 22200) key = LangKey.TIME_NAME_NIGHT;
@@ -354,7 +350,7 @@ public class PlaceholderHook extends PlaceholderExpansion {
     private @Nullable CommandKey parseCommandKey(@NotNull String name) {
         try {
             return CommandKey.valueOf(name.toUpperCase(Locale.ROOT));
-        } catch (IllegalArgumentException e) {
+        } catch (IllegalArgumentException _) {
             return null;
         }
     }

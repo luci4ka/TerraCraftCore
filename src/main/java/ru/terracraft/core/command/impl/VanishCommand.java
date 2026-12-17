@@ -1,6 +1,5 @@
 package ru.terracraft.core.command.impl;
 
-import dev.jorel.commandapi.CommandAPICommand;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.event.ClickEvent;
 import net.kyori.adventure.text.event.HoverEvent;
@@ -15,6 +14,7 @@ import ru.terracraft.core.lang.LangKey;
 import ru.terracraft.core.manager.VanishManager;
 
 import java.util.ArrayList;
+import ru.terracraft.core.command.core.Cmd;
 
 public class VanishCommand {
 
@@ -28,9 +28,9 @@ public class VanishCommand {
     }
 
     public void register() {
-        new CommandAPICommand("vanish")
-                .withAliases("v")
-                .withPermission(PERM_SELF)
+        new Cmd("vanish")
+                .aliases("v")
+                .permission(PERM_SELF)
                 .executesPlayer((player, args) -> {
                     if (isWorldDisabled(player)) {
                         plugin.msg().send(player, LangKey.VANISH_DISABLED_WORLD);
@@ -49,9 +49,9 @@ public class VanishCommand {
                 })
                 .register();
 
-        new CommandAPICommand("vanish")
-                .withSubcommand(new CommandAPICommand("list")
-                        .withPermission(VanishManager.PERM_SEE)
+        new Cmd("vanish")
+                .subcommand(new Cmd("list")
+                        .permission(VanishManager.PERM_SEE)
                         .executes((sender, args) -> {
                             var all = plugin.vanish().all();
                             if (all.isEmpty()) {
@@ -90,9 +90,9 @@ public class VanishCommand {
                         }))
                 .register();
 
-        new CommandAPICommand("vanish")
-                .withPermission(PERM_OTHERS)
-                .withArguments(Args.playerArg("target"))
+        new Cmd("vanish")
+                .permission(PERM_OTHERS)
+                .arguments(Args.playerArg("target"))
                 .executes((sender, args) -> {
                     String name = (String) args.get("target");
                     Player target = Bukkit.getPlayerExact(name);

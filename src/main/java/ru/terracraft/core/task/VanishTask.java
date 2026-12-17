@@ -1,8 +1,9 @@
 package ru.terracraft.core.task;
 
-import org.bukkit.scheduler.BukkitRunnable;
+import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
 import org.jetbrains.annotations.NotNull;
 import ru.terracraft.core.TerraCorePlugin;
+import ru.terracraft.core.util.Tasks;
 
 /**
  * Переприменяет видимость vanished-игроков с периодом из config.yml.
@@ -15,19 +16,20 @@ import ru.terracraft.core.TerraCorePlugin;
  *
  * <p>Повторный {@link #start()} безопасен — предыдущая задача отменяется.
  */
-public class VanishTask extends BukkitRunnable {
+public class VanishTask {
 
     private final TerraCorePlugin plugin;
 
     /** Стек-трейс печатается только при первой ошибке — чтобы не спамить лог. */
     private volatile boolean firstError = true;
 
+    private ScheduledTask task;
+
     public VanishTask(@NotNull TerraCorePlugin plugin) {
         this.plugin = plugin;
     }
 
-    @Override
-    public void run() {
+    private void run() {
         if (!plugin.isEnabled()) return;
         if (plugin.vanish().size() == 0) return;
 
@@ -53,20 +55,13 @@ public class VanishTask extends BukkitRunnable {
             return;
         }
 
-        try {
-            cancel();
-        } catch (IllegalStateException ignored) {
-            // Уже отменена
-        }
-        runTaskTimer(plugin, period, period);
+        stop();
+        this.task = Tasks.timer(plugin, period, period, this::run);
     }
 
     /** Остановить задачу. */
     public void stop() {
-        try {
-            cancel();
-        } catch (IllegalStateException ignored) {
-            // Уже отменена
-        }
+        Tasks.cancel(task);
+        task = null;
     }
 }
