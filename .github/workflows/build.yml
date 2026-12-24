@@ -37,7 +37,7 @@ jobs:
         run: ./gradlew build --console=plain --no-daemon
 
       - name: Upload plugin jar
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: TerraCraftCore-jars
           path: |
@@ -47,14 +47,14 @@ jobs:
 
       - name: Upload test reports
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: test-reports
           path: build/reports/tests/
 
       - name: Upload spotbugs report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: spotbugs-report
           path: build/reports/spotbugs/
