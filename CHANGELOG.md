@@ -10,6 +10,19 @@
 ## [Unreleased]
 
 ### Added
+- (пусто)
+
+### Changed
+- (пусто)
+
+### Fixed
+- (пусто)
+
+---
+
+## [1.2.0] — 2026-12-24
+
+### Added
 - **Хранилище на чистом JDBC**: `HikariCP` + драйверы `org.mariadb.jdbc` и `org.h2` в fat-jar.
   Бэкенды: `storage.type: h2` (встроенная файловая БД, по умолчанию), `mariadb`, `none`.
   EasySQL и плагин MineSQL больше не нужны.
