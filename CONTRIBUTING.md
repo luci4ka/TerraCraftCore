@@ -61,9 +61,12 @@ cat jitpack.yml   # должно быть: jdk: [openjdk25]
 
 ### Java
 
-- **Java 25** — используйте `record`, `switch`-выражения, `text blocks`.
-- **Отступы:** 4 пробела.
-- **Строки:** до 120 символов.
+- **Java 25** — используйте `record`, `switch`-выражения, `text blocks`, `import module`.
+- **Форматирование** — [google-java-format](https://github.com/google/google-java-format) (2 пробела, ~100 символов):
+  запускается автоматически перед компиляцией (`./gradlew spotlessApply`), руками ничего выравнивать не нужно.
+- **Заголовок лицензии** — обязателен в каждом `.java` (MIT, текст в `LICENSE_HEADER`);
+  добавляется и проверяется автоматически (`./gradlew updateLicenses` / `./gradlew checkLicenses`).
+- **Статический анализ** — SpotBugs (`./gradlew spotbugsMain`), отчёт в `build/reports/spotbugs/`.
 - **Именование:**
     - `PascalCase` — классы.
     - `camelCase` — методы, поля.
@@ -85,10 +88,10 @@ cat jitpack.yml   # должно быть: jdk: [openjdk25]
  * @throws IllegalArgumentException если {@code seconds} вне диапазона
  */
 public void burn(@NotNull Player target, int seconds) {
-    if (seconds < 1 || seconds > 60) {
-        throw new IllegalArgumentException("seconds must be 1..60");
-    }
-    target.setFireTicks(seconds * 20);
+  if (seconds < 1 || seconds > 60) {
+    throw new IllegalArgumentException("seconds must be 1..60");
+  }
+  target.setFireTicks(seconds * 20);
 }
 ```
 
@@ -176,6 +179,9 @@ dependencies:
 
 # С подробным выводом
 ./gradlew test --console=plain
+
+# Всё, что проверяет CI: форматирование, лицензии, SpotBugs, тесты
+./gradlew check
 ```
 
 ### Что тестировать

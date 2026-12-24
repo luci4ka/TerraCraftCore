@@ -10,10 +10,21 @@
 ## [Unreleased]
 
 ### Added
-- (пусто)
+- **Spotless** (`google-java-format 2.0.0`) — форматирование Java запускается перед каждой компиляцией
+  (`spotlessApply` → `compileJava`), проверка — в `check`.
+- **Licenser** — MIT-заголовок из `LICENSE_HEADER` во всех `.java` (добавлен в 99 файлов),
+  `updateLicenses` работает перед `spotlessApply`, `checkLicenses` — в `check`.
+- **SpotBugs** (`effort = MAX`, `confidence = MEDIUM`, `ignoreFailures = true`) — HTML/XML-отчёты
+  в `build/reports/spotbugs/`.
+- CI `build.yml` — сборка/тесты на каждый пуш и PR, выгрузка jar-ов и отчётов; `dependabot.yml` —
+  еженедельные PR на обновления Gradle-зависимостей и GitHub Actions.
 
 ### Changed
-- (пусто)
+- Зависимости: `HikariCP` 6.3.0 → **7.0.2**, `mariadb-java-client` 3.5.3 → **3.5.11**,
+  `snakeyaml` 2.2 → **2.5**.
+- Весь Java-код приведён к google-java-format (2 пробела, порядок импортов).
+- `README.md` — бейдж CI ведёт на `build.yml`, новый раздел «Качество кода»;
+  `CONTRIBUTING.md` — актуальные правила стиля (форматирование и лицензии — автоматом).
 
 ### Fixed
 - (пусто)

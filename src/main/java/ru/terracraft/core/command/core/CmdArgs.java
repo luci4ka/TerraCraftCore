@@ -1,35 +1,58 @@
+/*
+ * TerraCraftCore
+ * Copyright (c) 2026 luci4ka
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ */
+
 package ru.terracraft.core.command.core;
+
+import module java.base;
 
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
-import module java.base;
-
 /**
  * Разобранные аргументы выполненной команды: имя → значение.
  *
- * <p>Значения имеют те же типы, что и {@link Arg}: {@code String}, {@code Integer},
- * {@code ItemStack}, {@code Collection<PlayerProfile>} и т.д.
+ * <p>Значения имеют те же типы, что и {@link Arg}: {@code String}, {@code Integer}, {@code
+ * ItemStack}, {@code Collection<PlayerProfile>} и т.д.
  */
 public final class CmdArgs {
 
-    private final Map<String, Object> values;
+  private final Map<String, Object> values;
 
-    CmdArgs(@NotNull Map<String, Object> values) {
-        this.values = values;
-    }
+  CmdArgs(@NotNull Map<String, Object> values) {
+    this.values = values;
+  }
 
-    public @Nullable Object get(@NotNull String name) {
-        return values.get(name);
-    }
+  public @Nullable Object get(@NotNull String name) {
+    return values.get(name);
+  }
 
-    @SuppressWarnings("unchecked")
-    public <T> T getOrDefault(@NotNull String name, T def) {
-        Object value = values.get(name);
-        return value == null ? def : (T) value;
-    }
+  @SuppressWarnings("unchecked")
+  public <T> T getOrDefault(@NotNull String name, T def) {
+    Object value = values.get(name);
+    return value == null ? def : (T) value;
+  }
 
-    public boolean has(@NotNull String name) {
-        return values.containsKey(name);
-    }
+  public boolean has(@NotNull String name) {
+    return values.containsKey(name);
+  }
 }

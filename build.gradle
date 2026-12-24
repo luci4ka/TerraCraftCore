@@ -1,6 +1,9 @@
 plugins {
     id 'java'
     id 'com.gradleup.shadow' version '9.3.2'
+    id 'com.diffplug.spotless' version '8.12.0'
+    id 'com.github.spotbugs' version '6.4.8'
+    id 'net.minecraftforge.licenser' version '1.2.0'
     id 'maven-publish'
 }
 
@@ -15,19 +18,21 @@ repositories {
 }
 
 dependencies {
+    // Компилируемся против самой ранней стабильной 26.x (26.1.2),
+    // чтобы один jar работал на 26.1, 26.2 и 26.3.
     compileOnly 'io.papermc.paper:paper-api:26.1.2.build.74-stable'
-    compileOnly 'org.yaml:snakeyaml:2.2'
+    compileOnly 'org.yaml:snakeyaml:2.5'
     compileOnly 'com.mojang:brigadier:1.3.10'
     compileOnly 'me.clip:placeholderapi:2.12.3'
 
     implementation 'de.exlll:configlib-yaml:4.8.1'
     implementation 'com.github.ez-plugins:mc-plugin-update-notifier:1.0.0'
     implementation 'org.bstats:bstats-bukkit:3.2.1'
-    implementation('com.zaxxer:HikariCP:6.3.0') {
+    implementation('com.zaxxer:HikariCP:7.0.2') {
         // slf4j уже есть в Paper — не тащим в fat-jar
         exclude group: 'org.slf4j', module: 'slf4j-api'
     }
-    implementation 'org.mariadb.jdbc:mariadb-java-client:3.5.3'
+    implementation 'org.mariadb.jdbc:mariadb-java-client:3.5.11'
     implementation 'com.h2database:h2:2.3.232'
 
     testImplementation 'org.junit.jupiter:junit-jupiter:6.1.3'
@@ -89,6 +94,52 @@ shadowJar {
 tasks.named('jar') {
     archiveBaseName.set('TerraCraftCore')
     archiveClassifier.set('api')
+}
+
+// ============================================================
+//  Качество кода: форматирование, статический анализ, лицензии
+// ============================================================
+
+spotless {
+    java {
+        googleJavaFormat('2.0.0')
+        removeUnusedImports()
+        trimTrailingWhitespace()
+        endWithNewline()
+    }
+}
+
+spotbugs {
+    effort = com.github.spotbugs.snom.Effort.valueOf('MAX')
+    reportLevel = com.github.spotbugs.snom.Confidence.valueOf('MEDIUM')
+    ignoreFailures = true
+}
+
+tasks.withType(com.github.spotbugs.snom.SpotBugsTask).configureEach {
+    reports {
+        html.required = true
+        xml.required = true
+    }
+}
+
+license {
+    header = project.file('LICENSE_HEADER')
+    include '**/*.java'
+}
+
+// Автозапуск лицензий и форматирования перед сборкой —
+// как в VelocityAPI и PaperAPI: код всегда отформатирован и с заголовком.
+tasks.named('spotlessApply') {
+    dependsOn tasks.named('updateLicenses')
+}
+
+tasks.named('compileJava') {
+    dependsOn tasks.named('spotlessApply')
+}
+
+tasks.named('check') {
+    dependsOn tasks.named('updateLicenses')
+    dependsOn tasks.named('spotlessApply')
 }
 
 build.dependsOn shadowJar

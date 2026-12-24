@@ -1,6 +1,6 @@
 # TerraCraftCore
 
-[![Build Status](https://github.com/luci4ka/TerraCraftCore/actions/workflows/release.yml/badge.svg)](https://github.com/luci4ka/TerraCraftCore/actions/workflows/release.yml)
+[![Build Status](https://github.com/luci4ka/TerraCraftCore/actions/workflows/build.yml/badge.svg)](https://github.com/luci4ka/TerraCraftCore/actions/workflows/build.yml)
 [![Java](https://img.shields.io/badge/Java-25-orange.svg)](https://openjdk.org/projects/jdk/25/)
 [![Paper](https://img.shields.io/badge/Paper-26.x-blue.svg)](https://papermc.io/)
 [![Folia](https://img.shields.io/badge/Folia-26.x-orange.svg)](https://papermc.io/software/folia)
@@ -26,6 +26,7 @@
 - [Команды](#-команды)
 - [Права](#-права)
 - [Сборка из исходников](#-сборка-из-исходников)
+- [Качество кода](#-качество-кода)
 - [Тесты](#-тесты)
 - [Архитектура](#-архитектура)
 - [Лицензия](#-лицензия)
@@ -680,6 +681,28 @@ cd TerraCraftCore
 - **Нет** `bstats`, `configlib`, `updater` — только API.
 
 **Размер:** ~4.5 МБ (драйверы H2 и MariaDB внутри).
+
+---
+
+## ✅ Качество кода
+
+Сборка сама следит за стилем и лицензиями — как в `VelocityAPI` и `PaperAPI`:
+
+| Инструмент | Что делает | Команда |
+|---|---|---|
+| **Spotless** (`google-java-format 2.0.0`) | форматирует Java (2 пробела, импорты, `removeUnusedImports`) и запускается перед каждой компиляцией | `./gradlew spotlessApply` / `spotlessCheck` |
+| **Licenser** | вставляет и проверяет MIT-заголовок из `LICENSE_HEADER` в каждом `.java` | `./gradlew updateLicenses` / `checkLicenses` |
+| **SpotBugs** (`effort = MAX`, `confidence = MEDIUM`) | статический анализ; HTML/XML-отчёт в `build/reports/spotbugs/` | `./gradlew spotbugsMain` |
+
+Всё вместе запускается одной командой:
+
+```bash
+./gradlew check          # spotlessCheck + checkLicenses + spotbugs + тесты
+./gradlew build          # check + shadowJar + тонкий api-jar
+```
+
+> CI (`.github/workflows/build.yml`) гоняет `./gradlew build` на каждый пуш и PR,
+> а `dependabot.yml` раз в неделю проверяет обновления Gradle-зависимостей и GitHub Actions.
 
 ---
 
