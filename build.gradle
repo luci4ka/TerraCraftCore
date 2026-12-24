@@ -28,7 +28,7 @@ dependencies {
     implementation 'de.exlll:configlib-yaml:4.8.1'
     implementation 'com.github.ez-plugins:mc-plugin-update-notifier:1.0.0'
     implementation 'org.bstats:bstats-bukkit:3.2.1'
-    implementation('com.zaxxer:HikariCP:7.0.2') {
+    implementation('com.zaxxer:HikariCP:7.1.0') {
         // slf4j уже есть в Paper — не тащим в fat-jar
         exclude group: 'org.slf4j', module: 'slf4j-api'
     }
