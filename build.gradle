@@ -32,7 +32,7 @@ dependencies {
         // slf4j уже есть в Paper — не тащим в fat-jar
         exclude group: 'org.slf4j', module: 'slf4j-api'
     }
-    implementation 'org.mariadb.jdbc:mariadb-java-client:3.5.11'
+    implementation 'org.mariadb.jdbc:mariadb-java-client:4.0.0'
     implementation 'com.h2database:h2:2.3.232'
 
     testImplementation 'org.junit.jupiter:junit-jupiter:6.1.3'
