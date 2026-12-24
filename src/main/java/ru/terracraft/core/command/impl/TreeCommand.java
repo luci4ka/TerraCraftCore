@@ -3,6 +3,7 @@ package ru.terracraft.core.command.impl;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Sound;
+import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
@@ -82,33 +83,43 @@ public class TreeCommand {
                         return;
                     }
 
-                    Block spawnAt = target.getRelative(0, 1, 0);
-                    boolean success = placeFeature(player, spawnAt.getLocation(), feature);
-
-                    if (!success) {
-                        plugin.msg().send(player, LangKey.TREE_INVALID);
-                        return;
-                    }
-
-                    plugin.msg().send(player, LangKey.TREE_SUCCESS);
-                    plugin.msg().sound(player, Sound.BLOCK_GRASS_PLACE, 0.7f, 1.0f);
-                    plugin.msg().logAction(player, "/tree", "type", type);
+                    Location spawnAt = target.getRelative(0, 1, 0).getLocation();
+                    placeFeature(player, spawnAt, feature, type);
                 })
                 .register();
     }
 
     /**
      * Размещает ванильную feature (дерево/гриб) в указанной точке.
-     * Команда выполняется в текущем потоке: на Paper это главный поток,
-     * на Folia — региональный поток игрока (точка рядом с ним).
+     *
+     * <p>Команда запускается в регионе целевой локации: на Folia — поток этого
+     * региона ({@code RegionScheduler}), на Paper — главный поток (Paper реализует
+     * тот же API региональных планировщиков). {@code execute in <измерение>}
+     * гарантирует, что дерево вырастет в мире игрока, а не в мире по умолчанию
+     * (у консольного отправителя своего измерения нет).
      */
-    private boolean placeFeature(@NotNull Player player,
-                                 @NotNull Location location,
-                                 @NotNull String feature) {
-        String command = "place feature " + feature
-                + " " + location.getBlockX()
-                + " " + location.getBlockY()
-                + " " + location.getBlockZ();
-        return Bukkit.dispatchCommand(Bukkit.getConsoleSender(), command);
+    private void placeFeature(@NotNull Player player,
+                              @NotNull Location location,
+                              @NotNull String feature,
+                              @NotNull String type) {
+        World world = location.getWorld();
+        String dimension = world.getKey().asString();
+        int x = location.getBlockX();
+        int y = location.getBlockY();
+        int z = location.getBlockZ();
+
+        Bukkit.getRegionScheduler().execute(plugin, location, () -> {
+            String command = "execute in " + dimension
+                    + " run place feature " + feature
+                    + " " + x + " " + y + " " + z;
+            boolean success = Bukkit.dispatchCommand(Bukkit.getConsoleSender(), command);
+            if (!success) {
+                plugin.msg().send(player, LangKey.TREE_INVALID);
+                return;
+            }
+            plugin.msg().send(player, LangKey.TREE_SUCCESS);
+            plugin.msg().sound(player, Sound.BLOCK_GRASS_PLACE, 0.7f, 1.0f);
+            plugin.msg().logAction(player, "/tree", "type", type);
+        });
     }
 }

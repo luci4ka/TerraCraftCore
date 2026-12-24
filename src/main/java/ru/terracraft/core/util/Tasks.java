@@ -38,7 +38,12 @@ public final class Tasks {
         try {
             Class.forName("io.papermc.paper.threadedregions.RegionizedServer");
             return true;
-        } catch (ClassNotFoundException _) {
+        } catch (ClassNotFoundException | LinkageError _) {
+            // не Folia — проверим по имени сервера (страховка на смену внутренних классов)
+        }
+        try {
+            return Bukkit.getName().toLowerCase(Locale.ROOT).contains("folia");
+        } catch (Throwable _) {
             return false;
         }
     }
@@ -60,6 +65,24 @@ public final class Tasks {
         }
         if (!player.isOnline()) return;
         player.getScheduler().run(plugin, _ -> action.run(), null);
+    }
+
+    /**
+     * Выполнить действие над игроком в его потоке: если мы уже в нём (или это Paper) —
+     * сразу, иначе через {@code EntityScheduler}. Удобно для quit-обработчиков, где
+     * сущность вот-вот исчезнет и откладывать нельзя.
+     */
+    public static void forPlayerOrNow(@NotNull Plugin plugin, @NotNull Player player, @NotNull Runnable action) {
+        if (!plugin.isEnabled()) return;
+        if (!FOLIA) {
+            sync(plugin, action);
+            return;
+        }
+        if (Bukkit.isOwnedByCurrentRegion(player)) {
+            action.run();
+            return;
+        }
+        forPlayer(plugin, player, action);
     }
 
     /** Выполнить действие над игроком, затем — колбэк в главном/региональном потоке. */

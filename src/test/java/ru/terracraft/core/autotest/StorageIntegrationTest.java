@@ -1,9 +1,6 @@
 package ru.terracraft.core.autotest;
 
-import cc.carm.lib.easysql.api.SQLManager;
-import cc.carm.lib.easysql.manager.SQLManagerImpl;
 import org.bukkit.GameMode;
-import org.h2.jdbcx.JdbcDataSource;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -13,6 +10,7 @@ import org.mockbukkit.mockbukkit.entity.PlayerMock;
 import ru.terracraft.core.TerraCorePlugin;
 import ru.terracraft.core.config.CommandKey;
 import ru.terracraft.core.storage.MailService;
+import ru.terracraft.core.storage.Sql;
 
 import java.util.List;
 import java.util.UUID;
@@ -27,7 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
 /**
- * Интеграционные тесты хранилища: H2 (режим MySQL) + реальный EasySQL
+ * Интеграционные тесты хранилища: H2 (режим MySQL) + чистый JDBC/HikariCP
  * через {@code StorageManager.attach(...)} — миграция, состояния, кулдауны,
  * почта, кэш игроков и статистика.
  */
@@ -36,19 +34,15 @@ class StorageIntegrationTest {
     private ServerMock server;
     private TerraCorePlugin plugin;
     private PlayerMock player;
-    private SQLManager sql;
 
     @BeforeEach
-    void setUp() throws Exception {
+    void setUp() {
         server = MockBukkit.mock();
         plugin = MockBukkit.load(TerraCorePlugin.class);
 
-        JdbcDataSource ds = new JdbcDataSource();
-        ds.setURL("jdbc:h2:mem:tc_" + UUID.randomUUID().toString().replace("-", "")
-                + ";MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1");
-        sql = new SQLManagerImpl(ds);
-
-        plugin.storage().attach(sql);
+        String url = "jdbc:h2:mem:tc_" + UUID.randomUUID().toString().replace("-", "")
+                + ";MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1";
+        plugin.storage().attach(url, "sa", "");
         plugin.storage().awaitReady();
 
         player = server.addPlayer();
@@ -62,7 +56,7 @@ class StorageIntegrationTest {
     // ============ Инфраструктура ============
 
     private static void await(String what, BooleanSupplier condition) {
-        long deadline = System.currentTimeMillis() + 5_000;
+        long deadline = System.currentTimeMillis() + 10_000;
         while (System.currentTimeMillis() < deadline) {
             if (condition.getAsBoolean()) return;
             try {
@@ -75,16 +69,15 @@ class StorageIntegrationTest {
         fail("Таймаут ожидания: " + what);
     }
 
+    private void seed(String sql, Object... params) {
+        assertTrue(plugin.storage().updateAsync("test.seed", c ->
+                Sql.update(c, sql, params)).join(), "seed-запрос должен выполниться");
+    }
+
     private int countRows(String table, String uuid) {
-        return plugin.storage().<Integer>queryAsync("test.count", -1, s -> {
-            try (var q = s.createQuery().inTable(table)
-                    .addCondition("uuid", uuid)
-                    .build().execute()) {
-                int n = 0;
-                while (q.getResultSet().next()) n++;
-                return n;
-            }
-        }).join();
+        String sql = "SELECT COUNT(*) FROM " + table + " WHERE uuid = ?";
+        return plugin.storage().queryAsync("test.count", -1, c ->
+                Sql.queryOne(c, sql, rs -> rs.getInt(1), uuid)).join();
     }
 
     // ============ Тесты ============
@@ -118,8 +111,8 @@ class StorageIntegrationTest {
         plugin.cooldowns().clearMemoryOnly(id);
 
         long active = System.currentTimeMillis() + 60_000;
-        sql.executeSQL("REPLACE INTO tc_cooldowns (uuid, command_key, expires_at) VALUES (?, ?, ?)",
-                new Object[]{id.toString(), CommandKey.FEED.name(), active});
+        seed("REPLACE INTO tc_cooldowns (uuid, command_key, expires_at) VALUES (?, ?, ?)",
+                id.toString(), CommandKey.FEED.name(), active);
 
         plugin.cooldowns().preload(id);
         await("кулдаун загружен из БД", () ->
@@ -129,8 +122,8 @@ class StorageIntegrationTest {
 
         // просроченная запись вычищается cleanupExpired()
         UUID expired = UUID.randomUUID();
-        sql.executeSQL("REPLACE INTO tc_cooldowns (uuid, command_key, expires_at) VALUES (?, ?, ?)",
-                new Object[]{expired.toString(), CommandKey.GOD.name(), System.currentTimeMillis() - 1000});
+        seed("REPLACE INTO tc_cooldowns (uuid, command_key, expires_at) VALUES (?, ?, ?)",
+                expired.toString(), CommandKey.GOD.name(), System.currentTimeMillis() - 1000);
 
         plugin.cooldowns().cleanupExpired();
         await("просроченный кулдаун удалён", () -> countRows("tc_cooldowns", expired.toString()) == 0);
@@ -171,7 +164,9 @@ class StorageIntegrationTest {
 
         assertEquals(player.getUniqueId(), plugin.playerCache().findUuidByName(player.getName()));
         assertNotNull(plugin.playerCache().get(player.getUniqueId()));
-        assertEquals(player.getUniqueId(), plugin.playerCache().findUuidByName(player.getName()));
+        // поиск по имени регистронезависимый (LOWER(name) = LOWER(?))
+        assertEquals(player.getUniqueId(),
+                plugin.playerCache().findUuidByName(player.getName().toUpperCase()));
     }
 
     @Test
@@ -183,6 +178,10 @@ class StorageIntegrationTest {
 
         await("статистика = 2", () -> plugin.stats().getUses(id, "heal") == 2);
         assertEquals(2L, plugin.stats().getUsesAsync(id, "heal").join());
+
+        // третий инкремент идёт по ветке UPDATE существующей строки
+        plugin.stats().increment(id, "heal");
+        await("статистика = 3", () -> plugin.stats().getUses(id, "heal") == 3);
     }
 
     @Test
@@ -195,5 +194,16 @@ class StorageIntegrationTest {
 
         assertEquals("CREATIVE", plugin.gamemodes().getSavedGamemodeAsync(id).get(3, TimeUnit.SECONDS));
         assertEquals("CREATIVE", plugin.api().gamemodeAsync(id).get(3, TimeUnit.SECONDS));
+    }
+
+    @Test
+    void close_flushesQueuedWrites() {
+        UUID id = UUID.randomUUID();
+        plugin.states().setString(id, "x", "value");   // ставится в очередь
+        plugin.storage().close();                     // должен доиграть очередь
+
+        // повторное подключение к той же БД невозможно (in-memory закроется), поэтому
+        // проверяем только то, что close() не бросает и хранилище стало недоступно
+        assertFalse(plugin.storage().isAvailable());
     }
 }

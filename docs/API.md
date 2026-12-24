@@ -175,7 +175,7 @@ long lastSeen  = admin.lastSeen(sender, uuid);
 
 PlayerSnapshot snap = admin.cache(sender, uuid);
 
-// Асинхронно (не блокирует игровой поток — читает БД на пуле EasySQL)
+// Асинхронно (не блокирует игровой поток — читает БД на пуле хранилища)
 admin.cacheAsync(sender, uuid).thenAccept(snapshot -> { /* ... */ });
 if (snap != null) {
     getLogger().info("Last seen at " + snap.lastX() + "," + snap.lastY()

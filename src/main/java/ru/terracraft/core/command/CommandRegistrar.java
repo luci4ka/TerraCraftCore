@@ -43,6 +43,7 @@ public class CommandRegistrar {
             }
         }
         shutdownHooks.clear();
+        Cmd.clear();
     }
 
     private void onShutdown(@NotNull Runnable hook) {

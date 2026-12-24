@@ -1,8 +1,11 @@
 package ru.terracraft.core.command.impl;
 
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.event.ClickEvent;
+import net.kyori.adventure.text.event.HoverEvent;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Bukkit;
+import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
 import ru.terracraft.core.TerraCorePlugin;
@@ -13,7 +16,7 @@ import ru.terracraft.core.command.core.Cmd;
 import module java.base;
 
 /**
- * /terracore <reload|info|lang>
+ * /terracore <reload|info|lang|help>
  *
  * <p>Алиасы: /tc, /terra
  */
@@ -34,18 +37,22 @@ public class TerraCoreCommand {
         new Cmd("terracore")
                 .aliases("tc", "terra")
                 .permission(PERM_USE)
+                .executes((sender, args) -> showHelp(sender))
+                .subcommand(new Cmd("help")
+                        .executes((sender, args) -> showHelp(sender)))
                 .subcommand(new Cmd("reload")
                         .permission(PERM_RELOAD)
                         .executes((sender, args) -> {
                             try {
                                 plugin.reloadAll();
                                 plugin.msg().send(sender, LangKey.RELOADED);
+                                plugin.msg().logAction(sender, "/terracore reload");
+                                if (sender instanceof Player p) plugin.stats().increment(p, "reload");
                             } catch (Exception e) {
                                 plugin.msg().send(sender, LangKey.RELOAD_FAILED,
                                         "value", e.getMessage());
-                                plugin.msg().logAction(sender, "/tc reload");
-
-                                if (sender instanceof Player p) plugin.stats().increment(p, "reload");
+                                plugin.msg().logAction(sender, "/terracore reload",
+                                        "result", "failed");
                                 plugin.getLogger().warning("Ошибка reload: " + e.getMessage());
                             }
                         }))
@@ -65,10 +72,35 @@ public class TerraCoreCommand {
                         }))
                 .subcommand(new Cmd("lang")
                         .permission(PERM_LANG)
-                        .executes((sender, args) -> {
-                            showLang(sender);
-                        }))
+                        .executes((sender, args) -> showLang(sender)))
                 .register();
+    }
+
+    // ============ /terracore help ============
+
+    /** Краткая справка по подкомандам: клик — выполнить, наведение — подсказка. */
+    private void showHelp(@NotNull CommandSender sender) {
+        sender.sendMessage(plugin.msg().componentAny(sender, LangKey.HELP_HEADER));
+
+        if (sender.hasPermission(PERM_RELOAD)) helpEntry(sender, "reload", LangKey.HELP_DESC_RELOAD);
+        if (sender.hasPermission(PERM_INFO))   helpEntry(sender, "info",   LangKey.HELP_DESC_INFO);
+        if (sender.hasPermission(PERM_LANG))   helpEntry(sender, "lang",   LangKey.HELP_DESC_LANG);
+    }
+
+    private void helpEntry(@NotNull CommandSender sender,
+                           @NotNull String sub,
+                           @NotNull LangKey descKey) {
+        String full = "/terracore " + sub;
+
+        Component hover = plugin.msg().componentAny(sender, LangKey.HELP_HOVER,
+                "command", "terracore " + sub);
+        Component command = Component.text(full, NamedTextColor.AQUA)
+                .clickEvent(ClickEvent.runCommand(full))
+                .hoverEvent(HoverEvent.showText(hover));
+        Component description = plugin.msg().componentAny(sender, descKey);
+
+        sender.sendMessage(plugin.msg().componentAny(sender, LangKey.HELP_ENTRY,
+                "command", command, "description", description));
     }
 
     /** Имя сервера через современный ServerBuildInfo (fallback — Bukkit). */
@@ -84,7 +116,7 @@ public class TerraCoreCommand {
 
     // ============ /tc lang ============
 
-    private void showLang(@NotNull org.bukkit.command.CommandSender sender) {
+    private void showLang(@NotNull CommandSender sender) {
         List<LangManager.LocaleStats> stats = plugin.lang().stats();
 
         plugin.msg().sendRaw(sender, LangKey.INFO_HEADER);

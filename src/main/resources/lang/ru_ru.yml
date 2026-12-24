@@ -23,6 +23,7 @@
 "usage": "<gray>▸</gray> <white>Использование: <gold><value></gold>"
 "reloaded": "<green>✔</green> <white>Конфиг перезагружен."
 "reload.failed": "<red>✖</red> <white>Ошибка перезагрузки: <red><value></red>"
+"storage.unavailable": "<red>✖</red> <white>Хранилище недоступно — проверьте секцию <gold>storage</gold> в config.yml."
 "info.header": "<dark_gray>━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━</dark_gray>"
 "info.version": "<gray>Версия:</gray> <white><value></white>"
 "info.server": "<gray>Сервер:</gray> <white><value></white>"
@@ -31,6 +32,15 @@
 "afk.disabled": "<green>✔</green> <white>Вы вернулись."
 "afk.other.enabled": "<yellow>💤</yellow> <white>Игрок <aqua><player></aqua> теперь AFK."
 "afk.other.disabled": "<green>✔</green> <white>Игрок <aqua><player></aqua> вернулся."
+"afk.kicked": "<yellow>💤</yellow> <white>Вы были кикнуты за неактивность (AFK)."
+
+# ============ 1b. /terracore help ============
+"help.header": "<dark_gray>━━━━━━━━━━ <gradient:#00d4ff:#7b2ff7><bold>Core</bold></gradient> <gray>· команды</gray> ━━━━━━━━━━</dark_gray>"
+"help.entry": "  <command> <dark_gray>—</dark_gray> <description>"
+"help.hover": "<gray>Нажмите, чтобы выполнить</gray> <aqua>/<command></aqua>"
+"help.desc.reload": "<gray>перезагрузить конфиг и языки</gray>"
+"help.desc.info": "<gray>информация о плагине</gray>"
+"help.desc.lang": "<gray>статистика локалей</gray>"
 
 # ============ 2. Мир (current / all) ============
 "current.world": "текущий"
@@ -202,9 +212,11 @@
 
 "gc.mb": "МБ"
 "gc.percent": "%"
+"gc.bar": "<gray>│   <bar> <gold><percent>%</gold></gray>"
 
 "getpos.self": "<green>✔</green> <white>Ваши координаты: <gold><x></gold> <gold><y></gold> <gold><z></gold>"
 "getpos.other": "<green>✔</green> <white>Координаты <aqua><player></aqua>: <gold><x></gold> <gold><y></gold> <gold><z></gold>"
+"getpos.copy.hover": "<gray>Нажмите, чтобы скопировать координаты</gray>"
 "depth.self": "<green>✔</green> <white>Глубина: <gold><value></gold> блоков над бедроком."
 "compass.self": "<green>✔</green> <white>Направление: <gold><value></gold>"
 
@@ -275,6 +287,7 @@
 "list.header": "<gray>Онлайн:</gray> <gold><value></gold>"
 "list.entry": "<gray> •</gray> <aqua><player></aqua>"
 "list.empty": "<yellow>⚠</yellow> <white>Никого нет онлайн."
+"list.hover": "<gray>Мир:</gray> <white><world></white> <dark_gray>·</dark_gray> <gray>Пинг:</gray> <gold><ping></gold> <gray>мс</gray>"
 
 "ping.self": "<gray>Ваш пинг:</gray> <gold><value></gold> <white>мс</white>"
 "ping.other": "<gray>Пинг <aqua><player></aqua>:</gray> <gold><value></gold> <white>мс</white>"

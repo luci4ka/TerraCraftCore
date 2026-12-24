@@ -23,6 +23,7 @@
 "usage": "<gray>▸</gray> <white>Usage: <gold><value></gold>"
 "reloaded": "<green>✔</green> <white>Config reloaded."
 "reload.failed": "<red>✖</red> <white>Reload failed: <red><value></red>"
+"storage.unavailable": "<red>✖</red> <white>Storage is unavailable — check the <gold>storage</gold> section in config.yml."
 "info.header": "<dark_gray>━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━</dark_gray>"
 "info.version": "<gray>Version:</gray> <white><value></white>"
 "info.server": "<gray>Server:</gray> <white><value></white>"
@@ -31,6 +32,15 @@
 "afk.disabled": "<green>✔</green> <white>You are back."
 "afk.other.enabled": "<yellow>💤</yellow> <white>Player <aqua><player></aqua> is now AFK."
 "afk.other.disabled": "<green>✔</green> <white>Player <aqua><player></aqua> is back."
+"afk.kicked": "<yellow>💤</yellow> <white>You were kicked for being AFK."
+
+# ============ 1b. /terracore help ============
+"help.header": "<dark_gray>━━━━━━━━━━ <gradient:#00d4ff:#7b2ff7><bold>Core</bold></gradient> <gray>· commands</gray> ━━━━━━━━━━</dark_gray>"
+"help.entry": "  <command> <dark_gray>—</dark_gray> <description>"
+"help.hover": "<gray>Click to run</gray> <aqua>/<command></aqua>"
+"help.desc.reload": "<gray>reload config and languages</gray>"
+"help.desc.info": "<gray>plugin information</gray>"
+"help.desc.lang": "<gray>locale statistics</gray>"
 
 # ============ 2. World (current / all) ============
 "current.world": "current"
@@ -202,9 +212,11 @@
 
 "gc.mb": "MB"
 "gc.percent": "%"
+"gc.bar": "<gray>│   <bar> <gold><percent>%</gold></gray>"
 
 "getpos.self": "<green>✔</green> <white>Your position: <gold><x></gold> <gold><y></gold> <gold><z></gold>"
 "getpos.other": "<green>✔</green> <white>Position of <aqua><player></aqua>: <gold><x></gold> <gold><y></gold> <gold><z></gold>"
+"getpos.copy.hover": "<gray>Click to copy the coordinates</gray>"
 "depth.self": "<green>✔</green> <white>Depth: <gold><value></gold> blocks above bedrock."
 "compass.self": "<green>✔</green> <white>Direction: <gold><value></gold>"
 
@@ -275,6 +287,7 @@
 "list.header": "<gray>Online:</gray> <gold><value></gold>"
 "list.entry": "<gray> •</gray> <aqua><player></aqua>"
 "list.empty": "<yellow>⚠</yellow> <white>Nobody is online."
+"list.hover": "<gray>World:</gray> <white><world></white> <dark_gray>·</dark_gray> <gray>Ping:</gray> <gold><ping></gold> <gray>ms</gray>"
 
 "ping.self": "<gray>Your ping:</gray> <gold><value></gold> <white>ms</white>"
 "ping.other": "<gray>Ping of <aqua><player></aqua>:</gray> <gold><value></gold> <white>ms</white>"

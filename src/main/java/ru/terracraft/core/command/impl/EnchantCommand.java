@@ -71,7 +71,9 @@ public class EnchantCommand {
                     }
                     boolean bypass = player.hasPermission(PERM_UNSAFE);
 
-                    if (!bypass && !ench.canEnchantItem(hand)) {
+                    if (!bypass
+                            && hand.getType() != Material.ENCHANTED_BOOK
+                            && !ench.canEnchantItem(hand)) {
                         Component itemName = Component.translatable(
                                 hand.getType().translationKey());
                         plugin.msg().send(player, LangKey.ENCHANT_INVALID,

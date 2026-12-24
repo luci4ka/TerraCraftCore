@@ -1,5 +1,8 @@
 package ru.terracraft.core.command.impl;
 
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.event.ClickEvent;
+import net.kyori.adventure.text.event.HoverEvent;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.command.CommandSender;
@@ -56,11 +59,27 @@ public class GetPosCommand {
         String y = String.format(Locale.ROOT, "%.1f", l.getY());
         String z = String.format(Locale.ROOT, "%.1f", l.getZ());
 
+        // Клик по любой координате копирует всю тройку «x y z»
+        String clipboard = x + " " + y + " " + z;
+        Component hover = plugin.msg().componentAny(sender, LangKey.GETPOS_COPY_HOVER);
+
+        Object cx = clickableCoord(x, clipboard, hover);
+        Object cy = clickableCoord(y, clipboard, hover);
+        Object cz = clickableCoord(z, clipboard, hover);
+
         if (target.equals(sender)) {
-            plugin.msg().send(sender, LangKey.GETPOS_SELF, "x", x, "y", y, "z", z);
+            plugin.msg().send(sender, LangKey.GETPOS_SELF, "x", cx, "y", cy, "z", cz);
         } else {
             plugin.msg().send(sender, LangKey.GETPOS_OTHER,
-                    "player", target.getName(), "x", x, "y", y, "z", z);
+                    "player", target.getName(), "x", cx, "y", cy, "z", cz);
         }
+    }
+
+    private @NotNull Component clickableCoord(@NotNull String value,
+                                              @NotNull String clipboard,
+                                              @NotNull Component hover) {
+        return Component.text(value)
+                .clickEvent(ClickEvent.copyToClipboard(clipboard))
+                .hoverEvent(HoverEvent.showText(hover));
     }
 }

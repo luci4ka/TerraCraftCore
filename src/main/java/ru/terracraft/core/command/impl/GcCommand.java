@@ -1,5 +1,7 @@
 package ru.terracraft.core.command.impl;
 
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
 import org.jetbrains.annotations.NotNull;
 import ru.terracraft.core.TerraCorePlugin;
 import ru.terracraft.core.lang.LangKey;
@@ -69,6 +71,9 @@ public class GcCommand {
                             "used", usedStr,
                             "max", maxStr,
                             "percent", percent);
+                    plugin.msg().sendRaw(sender, LangKey.GC_BAR,
+                            "bar", memoryBar(percent),
+                            "percent", percent);
 
                     plugin.msg().sendRaw(sender, LangKey.GC_SECTION_WORLD);
                     plugin.msg().sendRaw(sender, LangKey.GC_CHUNKS, "value", chunks);
@@ -87,6 +92,17 @@ public class GcCommand {
     }
 
     // ============ Утилиты ============
+
+
+    /** Визуальная полоска заполнения памяти: 10 сегментов, цвет по порогам. */
+    private @NotNull Component memoryBar(int percent) {
+        int p = Math.clamp(percent, 0, 100);
+        int filled = (int) Math.round(p / 10.0);
+        NamedTextColor color = p <= 70
+                ? NamedTextColor.GREEN
+                : (p <= 85 ? NamedTextColor.YELLOW : NamedTextColor.RED);
+        return Component.text("█".repeat(filled) + "░".repeat(10 - filled), color);
+    }
 
     private @NotNull Locale senderLocale(@NotNull org.bukkit.command.CommandSender sender) {
         return (sender instanceof org.bukkit.entity.Player p) ? p.locale() : Locale.US;

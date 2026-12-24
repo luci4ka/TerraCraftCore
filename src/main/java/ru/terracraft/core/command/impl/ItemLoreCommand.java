@@ -133,8 +133,11 @@ public class ItemLoreCommand {
                             }
 
                             for (int i = 0; i < lore.size(); i++) {
-                                plugin.msg().sendRaw(player, LangKey.ITEMLORE_LINE,
-                                        "value", (i + 1) + ". " + renderComponent(lore.get(i)));
+                                // Готовый Component (а не сериализованная MiniMessage-строка),
+                                // иначе sendRaw покажет игроку сырые теги
+                                Component line = Component.text((i + 1) + ". ")
+                                        .append(lore.get(i));
+                                plugin.msg().sendRaw(player, LangKey.ITEMLORE_LINE, "value", line);
                             }
                         }))
                 .register();
@@ -151,11 +154,6 @@ public class ItemLoreCommand {
     private @NotNull List<Component> loreOf(@NotNull ItemMeta meta) {
         List<Component> lore = meta.lore();
         return lore == null ? new ArrayList<>() : new ArrayList<>(lore);
-    }
-
-    /** Сериализует Component в MiniMessage-строку для отображения. */
-    private @NotNull String renderComponent(@NotNull Component c) {
-        return plugin.msg().mini().serialize(c);
     }
 
     /** Возвращает предмет в руке или null (и шлёт сообщение). */

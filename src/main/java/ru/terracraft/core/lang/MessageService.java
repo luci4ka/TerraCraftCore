@@ -45,7 +45,7 @@ public class MessageService {
         String prefix = lang.raw(locale, LangKey.PREFIX);
         Component msg = MM.deserialize((prefix == null ? "" : prefix) + body, Placeholders.of(kv));
 
-        runOnMainThread(() -> sender.sendMessage(msg));
+        runFor(sender, () -> sender.sendMessage(msg));
     }
 
     public void sendRaw(@NotNull CommandSender sender, @NotNull LangKey key, Object... kv) {
@@ -54,7 +54,7 @@ public class MessageService {
         if (raw == null || raw.isEmpty()) return;
 
         Component msg = MM.deserialize(raw, Placeholders.of(kv));
-        runOnMainThread(() -> sender.sendMessage(msg));
+        runFor(sender, () -> sender.sendMessage(msg));
     }
 
     public @NotNull Component component(@NotNull Player player, @NotNull LangKey key, Object... kv) {
@@ -108,7 +108,7 @@ public class MessageService {
         if (body == null || body.isEmpty()) return;
 
         Component msg = MM.deserialize(body, Placeholders.of(kv));
-        runOnMainThread(() -> player.sendActionBar(msg));
+        runFor(player, () -> player.sendActionBar(msg));
     }
 
     // ============ Sound ============
@@ -118,7 +118,7 @@ public class MessageService {
         if (!plugin.config().get().feedback().sounds()) return;
         if (!(sender instanceof Player player)) return;
 
-        runOnMainThread(() ->
+        runFor(player, () ->
                 player.playSound(player.getLocation(), sound, volume, pitch));
     }
 
@@ -136,7 +136,7 @@ public class MessageService {
                 ? Component.empty()
                 : MM.deserialize(rawSub, Placeholders.of(kv));
 
-        runOnMainThread(() -> player.showTitle(Title.title(title, subtitle,
+        runFor(player, () -> player.showTitle(Title.title(title, subtitle,
                 Title.Times.times(
                         Duration.ofMillis(200),
                         Duration.ofSeconds(2),
@@ -156,7 +156,7 @@ public class MessageService {
                         Object... kv) {
         if (!plugin.config().get().feedback().confirmations()) {
             String cmd = confirmCmd.startsWith("/") ? confirmCmd.substring(1) : confirmCmd;
-            runOnMainThread(() -> player.performCommand(cmd));
+            runFor(player, () -> player.performCommand(cmd));
             return;
         }
 
@@ -190,7 +190,7 @@ public class MessageService {
         Dialog dialog = createConfirmDialog(header, yesLabel, yesHover, noLabel, noHover,
                 yesCommand, noCommand);
         if (dialog != null) {
-            runOnMainThread(() -> player.showDialog(dialog));
+            runFor(player, () -> player.showDialog(dialog));
             return;
         }
 
@@ -210,7 +210,7 @@ public class MessageService {
                 .append(no)
                 .build();
 
-        runOnMainThread(() -> player.sendMessage(line));
+        runFor(player, () -> player.sendMessage(line));
     }
 
     private @Nullable Dialog createConfirmDialog(@NotNull Component header,
@@ -248,13 +248,21 @@ public class MessageService {
         if (raw == null || raw.isEmpty()) return;
 
         Component msg = MM.deserialize(raw);
-        runOnMainThread(() -> player.sendMessage(msg));
+        runFor(player, () -> player.sendMessage(msg));
     }
 
     // ============ Внутреннее ============
 
-    private void runOnMainThread(@NotNull Runnable task) {
-        Tasks.sync(plugin, task);
+    /**
+     * Выполнить в потоке получателя: для игрока — его региональный поток
+     * (Folia: EntityScheduler, Paper: главный поток), для консоли — главный поток.
+     */
+    private void runFor(@NotNull CommandSender sender, @NotNull Runnable task) {
+        if (sender instanceof Player p) {
+            Tasks.forPlayer(plugin, p, task);
+        } else {
+            Tasks.sync(plugin, task);
+        }
     }
 
     private @NotNull Locale localeOf(@NotNull CommandSender sender) {

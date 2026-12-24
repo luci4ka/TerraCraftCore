@@ -1,23 +1,23 @@
 package ru.terracraft.core.storage;
 
-import cc.carm.lib.easysql.api.SQLManager;
-import cc.carm.lib.easysql.api.SQLQuery;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
 import ru.terracraft.core.TerraCorePlugin;
 
-import java.sql.ResultSet;
-
 import module java.base;
+import java.sql.SQLException;
 
 /**
  * Статистика использования команд.
  *
- * <p>Инкремент — атомарный {@code INSERT ... ON DUPLICATE KEY UPDATE} (MariaDB/MySQL),
- * выполняется асинхронно на пуле EasySQL, что исключает гонку между
- * {@code UPDATE} (0 строк) и {@code INSERT} при одновременных вызовах.
+ * <p>Инкремент — переносимый между MariaDB и H2: сначала {@code UPDATE ... uses = uses + 1},
+ * если строка ещё не создана — {@code INSERT}; при гонке (кто-то вставил параллельно)
+ * повторяем {@code UPDATE}. Всё выполняется асинхронно на пуле хранилища.
  */
 public class StatsService {
+
+    /** Длина колонки command_key. */
+    private static final int KEY_MAX_LENGTH = 32;
 
     private final TerraCorePlugin plugin;
 
@@ -31,50 +31,42 @@ public class StatsService {
 
     public void increment(@NotNull UUID uuid, @NotNull String commandKey) {
         String table = table();
-        // MariaDB/MySQL: атомарный upsert — один statement, без гонки.
-        // Без deprecated VALUES(col) (MySQL 8.0.20+) и работает в H2 MySQL-режиме.
-        String sql = "INSERT INTO " + table + " (uuid, command_key, uses, last_used) "
-                + "VALUES (?, ?, 1, ?) "
-                + "ON DUPLICATE KEY UPDATE uses = uses + 1, last_used = ?";
+        String key = commandKey.length() > KEY_MAX_LENGTH
+                ? commandKey.substring(0, KEY_MAX_LENGTH) : commandKey;
+        String id = uuid.toString();
+
+        String update = "UPDATE " + table
+                + " SET uses = uses + 1, last_used = ? WHERE uuid = ? AND command_key = ?";
+        String insert = "INSERT INTO " + table
+                + " (uuid, command_key, uses, last_used) VALUES (?, ?, 1, ?)";
 
         long now = System.currentTimeMillis();
-        plugin.storage().updateAsync("Stats.increment", s ->
-                s.executeSQL(sql, new Object[]{uuid.toString(), commandKey, now, now}));
+        plugin.storage().updateAsync("Stats.increment", c -> {
+            // UPDATE → (если строки ещё нет) INSERT → при гонке (кто-то вставил параллельно)
+            // снова UPDATE. До 3 попыток — без диалект-специфичных upsert'ов.
+            for (int attempt = 0; attempt < 3; attempt++) {
+                if (Sql.update(c, update, now, id, key) > 0) return;
+                try {
+                    Sql.update(c, insert, id, key, now);
+                    return;
+                } catch (SQLException race) {
+                    // Параллельный инкремент успел вставить строку — следующая итерация досчитает её.
+                }
+            }
+        });
     }
 
     /** Синхронное чтение (не из игрового потока). Для игрового — {@link #getUsesAsync}. */
     public long getUses(@NotNull UUID uuid, @NotNull String commandKey) {
-        SQLManager sql = plugin.storage().sqlReadyOrNull();
-        if (sql == null) return 0;
-
-        String table = table();
-        try (SQLQuery query = sql.createQuery()
-                .inTable(table)
-                .addCondition("uuid", uuid.toString())
-                .addCondition("command_key", commandKey)
-                .build()
-                .execute()) {
-            ResultSet rs = query.getResultSet();
-            return rs.next() ? rs.getLong("uses") : 0;
-        } catch (Exception e) {
-            plugin.getLogger().warning("Stats.get: " + e.getMessage());
-            return 0;
-        }
+        String sql = "SELECT uses FROM " + table() + " WHERE uuid = ? AND command_key = ?";
+        return plugin.storage().querySync("Stats.get", 0L, c ->
+                Sql.queryOne(c, sql, rs -> rs.getLong(1), uuid.toString(), commandKey));
     }
 
     public @NotNull CompletableFuture<Long> getUsesAsync(@NotNull UUID uuid, @NotNull String commandKey) {
-        String table = table();
-        return plugin.storage().queryAsync("Stats.get", 0L, sql -> {
-            try (SQLQuery query = sql.createQuery()
-                    .inTable(table)
-                    .addCondition("uuid", uuid.toString())
-                    .addCondition("command_key", commandKey)
-                    .build()
-                    .execute()) {
-                ResultSet rs = query.getResultSet();
-                return rs.next() ? rs.getLong("uses") : 0L;
-            }
-        });
+        String sql = "SELECT uses FROM " + table() + " WHERE uuid = ? AND command_key = ?";
+        return plugin.storage().queryAsync("Stats.get", 0L, c ->
+                Sql.queryOne(c, sql, rs -> rs.getLong(1), uuid.toString(), commandKey));
     }
 
     private @NotNull String table() {

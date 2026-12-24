@@ -7,7 +7,6 @@ import org.jetbrains.annotations.NotNull;
 import ru.terracraft.core.TerraCorePlugin;
 import ru.terracraft.core.command.core.Arg;
 import ru.terracraft.core.command.core.Cmd;
-import ru.terracraft.core.config.AdminToolsConfig;
 import ru.terracraft.core.lang.LangKey;
 import ru.terracraft.core.util.Tasks;
 
@@ -32,13 +31,13 @@ public class NearCommand {
     private record PlayerDistance(@NotNull Player player, double distance) {}
 
     public void register() {
-        AdminToolsConfig.Near cfg = plugin.config().get().near();
-        int defaultRadius = Math.max(1, Math.min(cfg.defaultRadius(), MAX_RADIUS));
-
         new Cmd("near")
                 .permission(PERM)
                 .optional(Arg.integer("radius", 1, MAX_RADIUS))
                 .executesPlayer((player, args) -> {
+                    // Радиус по умолчанию читаем на каждый вызов — /tc reload учитывается
+                    int defaultRadius = Math.clamp(
+                            plugin.config().get().near().defaultRadius(), 1, MAX_RADIUS);
                     int radius = (int) args.getOrDefault("radius", defaultRadius);
 
                     Location origin = player.getLocation();

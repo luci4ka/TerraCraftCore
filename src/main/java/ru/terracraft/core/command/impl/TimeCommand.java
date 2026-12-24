@@ -11,6 +11,7 @@ import org.jetbrains.annotations.Nullable;
 import ru.terracraft.core.TerraCorePlugin;
 import ru.terracraft.core.command.util.Args;
 import ru.terracraft.core.command.util.WorldResolver;
+import ru.terracraft.core.config.AdminToolsConfig;
 import ru.terracraft.core.lang.LangKey;
 import ru.terracraft.core.util.Tasks;
 import ru.terracraft.core.command.core.Arg;
@@ -28,6 +29,9 @@ public class TimeCommand {
 
     private static final int MIN_TICKS = 0;
     private static final int MAX_TICKS = 24000;
+
+    /** Жёсткий предел аргумента seconds (валидация по конфигу — в рантайме, /tc reload учитывается). */
+    private static final int SMOOTH_SECONDS_HARD_LIMIT = 3600;
 
     private static final String[] PRESETS = {
             "day", "noon", "night", "midnight", "dawn", "dusk"
@@ -83,8 +87,7 @@ public class TimeCommand {
                 .permission(PERM_SMOOTH)
                 .arguments(Arg.literal("smooth"))
                 .arguments(valueArgument())
-                .optional(Arg.integer("seconds", 1,
-                        plugin.config().get().time().maxSmoothSeconds()))
+                .optional(Arg.integer("seconds", 1, SMOOTH_SECONDS_HARD_LIMIT))
                 .optional(Args.worldArg("world"))
                 .executes((sender, args) -> {
                     String raw = (String) args.get("value");
@@ -93,8 +96,14 @@ public class TimeCommand {
                         plugin.msg().send(sender, LangKey.INVALID_ARGUMENT, "value", raw);
                         return;
                     }
-                    int defaultSec = plugin.config().get().time().defaultSmoothSeconds();
-                    int seconds = (int) args.getOrDefault("seconds", defaultSec);
+                    AdminToolsConfig.Time cfg = plugin.config().get().time();
+                    int maxSec = Math.max(1, Math.min(cfg.maxSmoothSeconds(), SMOOTH_SECONDS_HARD_LIMIT));
+                    int seconds = (int) args.getOrDefault("seconds", Math.min(cfg.defaultSmoothSeconds(), maxSec));
+                    if (seconds > maxSec) {
+                        plugin.msg().send(sender, LangKey.INVALID_ARGUMENT,
+                                "value", seconds + " (max " + maxSec + ")");
+                        return;
+                    }
                     setTime(sender, ticks, worldArg(args), true, seconds);
                 })
                 .register();

@@ -127,6 +127,15 @@ public final class Cmd {
         ROOTS.clear();
     }
 
+    /**
+     * Сбросить статическое состояние (вызывается при выключении плагина,
+     * чтобы не держать ссылку на старый экземпляр TerraCorePlugin).
+     */
+    public static void clear() {
+        ROOTS.clear();
+        Cmd.plugin = null;
+    }
+
     /** Собрать дерево и зарегистрировать все команды в Brigadier. */
     public static void install(@NotNull TerraCorePlugin plugin, @NotNull Commands commands) {
         Cmd.plugin = plugin;

@@ -17,6 +17,9 @@ public class IceCommand {
     public static final String PERM = "terracraft.core.ice";
     public static final String PERM_OTHERS = "terracraft.core.ice.others";
 
+    /** Жёсткий предел аргумента seconds (валидация по конфигу — в рантайме). */
+    private static final int SECONDS_HARD_LIMIT = 3600;
+
     private final TerraCorePlugin plugin;
 
     public IceCommand(@NotNull TerraCorePlugin plugin) {
@@ -24,15 +27,11 @@ public class IceCommand {
     }
 
     public void register() {
-        AdminToolsConfig.Ice cfg = plugin.config().get().ice();
-        int defaultSeconds = Math.max(1, cfg.defaultSeconds());
-        int maxSeconds = Math.max(defaultSeconds, cfg.maxSeconds());
-
         new Cmd("ice")
                 .aliases("freeze")
                 .permission(PERM)
                 .arguments(Args.playerArg("target"))
-                .optional(Arg.integer("seconds", 1, maxSeconds))
+                .optional(Arg.integer("seconds", 1, SECONDS_HARD_LIMIT))
                 .executes((sender, args) -> {
                     String name = (String) args.get("target");
                     Player target = Bukkit.getPlayerExact(name);
@@ -48,7 +47,15 @@ public class IceCommand {
                             return;
                         }
 
+                        AdminToolsConfig.Ice cfg = plugin.config().get().ice();
+                        int defaultSeconds = Math.max(1, cfg.defaultSeconds());
+                        int maxSeconds = Math.max(defaultSeconds, cfg.maxSeconds());
                         int seconds = (int) args.getOrDefault("seconds", defaultSeconds);
+                        if (seconds > maxSeconds) {
+                            plugin.msg().send(sender, LangKey.INVALID_ARGUMENT,
+                                    "value", seconds + " (max " + maxSeconds + ")");
+                            return;
+                        }
                         target.setFreezeTicks(seconds * 20);
 
                         if (target.equals(sender)) {

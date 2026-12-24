@@ -74,7 +74,7 @@ public record AdminToolsConfig(
         @Comment("Настройки /give")
         Give give,
 
-        @Comment("Хранилище (MineSQL / MariaDB)")
+        @Comment("Хранилище (MariaDB / H2)")
         Storage storage
 ) {
 
@@ -105,7 +105,18 @@ public record AdminToolsConfig(
         if (ping         == null) ping         = new Ping(50, 100);
         if (enchant      == null) enchant      = new Enchant(255);
         if (give         == null) give         = new Give(6400);
-        if (storage      == null) storage      = new Storage("tc_");
+        if (storage      == null) storage      = new Storage(
+                "h2",          // type
+                "localhost",   // host
+                3306,          // port
+                "terracore",   // database
+                "terracore",   // username
+                "",            // password
+                "data/terracore", // h2File
+                "tc_",         // tablePrefix
+                8,             // poolSize
+                10             // connectionTimeoutSeconds
+        );
     }
 
     // ============ GENERAL ============
@@ -372,7 +383,44 @@ public record AdminToolsConfig(
     // ============ STORAGE ============
 
     public record Storage(
+            @Comment("Тип БД: 'mariadb' (внешний сервер), 'h2' (встроенная файловая) или 'none' (выключить сохранение)")
+            String type,
+
+            @Comment("MariaDB: хост")
+            String host,
+
+            @Comment("MariaDB: порт")
+            int port,
+
+            @Comment("MariaDB: имя базы данных")
+            String database,
+
+            @Comment("MariaDB: пользователь")
+            String username,
+
+            @Comment("MariaDB: пароль")
+            String password,
+
+            @Comment("H2: путь к файлу БД (относительно папки плагина)")
+            String h2File,
+
             @Comment("Префикс таблиц: только буквы, цифры и _ (например, tc_)")
-            String tablePrefix
-    ) {}
+            String tablePrefix,
+
+            @Comment("Размер пула соединений (HikariCP)")
+            int poolSize,
+
+            @Comment("Таймаут подключения к БД, секунд")
+            int connectionTimeoutSeconds
+    ) {
+        public boolean isH2() {
+            return type == null || type.isBlank() || type.equalsIgnoreCase("h2");
+        }
+
+        public boolean isDisabled() {
+            if (type == null) return false;
+            String t = type.trim().toLowerCase(java.util.Locale.ROOT);
+            return t.equals("none") || t.equals("off") || t.equals("disabled");
+        }
+    }
 }

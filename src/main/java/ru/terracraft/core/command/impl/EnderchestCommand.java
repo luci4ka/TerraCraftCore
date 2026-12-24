@@ -3,6 +3,7 @@ package ru.terracraft.core.command.impl;
 import org.bukkit.Bukkit;
 import org.bukkit.Sound;
 import org.bukkit.entity.Player;
+import org.bukkit.inventory.Inventory;
 import org.jetbrains.annotations.NotNull;
 import ru.terracraft.core.TerraCorePlugin;
 import ru.terracraft.core.util.Tasks;
@@ -57,19 +58,28 @@ public class EnderchestCommand {
                         }
                         if (!plugin.cooldowns().check(player, CommandKey.ENDERCHEST)) return;
 
-                        player.openInventory(target.getEnderChest());
+                        // Ссылку на эндер-сундук берём в потоке цели,
+                        // а открываем — в потоке того, кто смотрит (Folia-safe).
+                        Inventory enderChest = target.getEnderChest();
+                        Tasks.forPlayer(plugin, player, () -> {
+                            if (!player.isOnline()) return;
 
-                        plugin.msg().actionBar(player, LangKey.ENDERCHEST_OPENED_OTHER,
-                                "player", target.getName());
+                            player.openInventory(enderChest);
 
-                        if (!target.equals(player)) {
-                            plugin.msg().actionBar(target, LangKey.ENDERCHEST_OPENED_FOR_TARGET,
-                                    "player", player.getName());
-                            plugin.msg().sound(target, Sound.BLOCK_ENDER_CHEST_OPEN, 0.5f, 1.2f);
-                        }
+                            plugin.msg().actionBar(player, LangKey.ENDERCHEST_OPENED_OTHER,
+                                    "player", target.getName());
 
-                        plugin.msg().logAction(player, "/enderchest",
-                                "target", target.getName());
+                            if (!target.equals(player)) {
+                                Tasks.forPlayer(plugin, target, () -> {
+                                    plugin.msg().actionBar(target, LangKey.ENDERCHEST_OPENED_FOR_TARGET,
+                                            "player", player.getName());
+                                    plugin.msg().sound(target, Sound.BLOCK_ENDER_CHEST_OPEN, 0.5f, 1.2f);
+                                });
+                            }
+
+                            plugin.msg().logAction(player, "/enderchest",
+                                    "target", target.getName());
+                        });
                     });
                 })
                 .register();

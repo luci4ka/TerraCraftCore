@@ -78,7 +78,7 @@ public class TerraCorePlugin extends JavaPlugin {
         this.langManager.load();
         this.messageService = new MessageService(this, langManager);
 
-        // 3. Хранилище (MineSQL)
+        // 3. Хранилище (JDBC: MariaDB / H2)
         this.storageManager = new StorageManager(this);
         this.storageManager.init();
         this.stateStore = new StateStore(this);
@@ -137,7 +137,9 @@ public class TerraCorePlugin extends JavaPlugin {
                 try {
                     this.metrics = new Metrics(this, BSTATS_ID);
                     metrics.addCustomChart(new SimplePie("storage",
-                            () -> storageManager.isAvailable() ? "minesql" : "disabled"));
+                            () -> storageManager.isAvailable()
+                                    ? storageManager.backendName().toLowerCase()
+                                    : "disabled"));
                     metrics.addCustomChart(new SimplePie("commands",
                             () -> commandsRegistered ? "enabled" : "disabled"));
                     metrics.addCustomChart(new SimplePie("locale_count",

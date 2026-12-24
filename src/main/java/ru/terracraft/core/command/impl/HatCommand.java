@@ -112,14 +112,15 @@ public class HatCommand {
         target.getInventory().setHelmet(newHelmet);
 
         if (oldHelmet != null && oldHelmet.getType() != Material.AIR) {
-            giveOrDrop(target, oldHelmet);
             AdminToolsConfig.Hat cfg = plugin.config().get().hat();
             if (cfg.returnOldHelmet()) {
+                giveOrDrop(target, oldHelmet);
                 plugin.msg().actionBar(target, LangKey.HAT_RETURNED);
                 if (!target.equals(sender)) {
                     plugin.msg().send(sender, LangKey.HAT_RETURNED);
                 }
             }
+            // returnOldHelmet = false → старый шлем просто исчезает (как в ванильном /item replace)
         }
 
         plugin.msg().actionBar(target, LangKey.HAT_SUCCESS);

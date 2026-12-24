@@ -151,6 +151,8 @@ class CoreManagersTest {
 
     @Test
     void mail_unreadCount_isNonBlockingWithoutStorage() {
+        plugin.storage().close();   // имитируем недоступное хранилище
+
         UUID id = player.getUniqueId();
         assertEquals(0, plugin.mail().unreadCount(id));
         assertEquals(0, plugin.mail().unreadCountAsync(id).join());
@@ -160,7 +162,9 @@ class CoreManagersTest {
     // ============ Storage / API ============
 
     @Test
-    void storage_unavailableByDefaultInTests() {
+    void storage_unavailableAfterClose() {
+        plugin.storage().close();
+
         assertFalse(plugin.storage().isAvailable());
         assertEquals("tc_", plugin.storage().prefix());
         assertNotNull(plugin.api());

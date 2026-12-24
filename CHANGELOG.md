@@ -10,13 +10,54 @@
 ## [Unreleased]
 
 ### Added
-- (пусто)
+- **Хранилище на чистом JDBC**: `HikariCP` + драйверы `org.mariadb.jdbc` и `org.h2` в fat-jar.
+  Бэкенды: `storage.type: h2` (встроенная файловая БД, по умолчанию), `mariadb`, `none`.
+  EasySQL и плагин MineSQL больше не нужны.
+- **`/terracore` без аргументов** и `/terracore help` — справка с кликабельными подкомандами
+  (клик — выполнить, наведение — подсказка); недоступные по правам подкоманды скрыты.
+- `/getpos` — координаты кликабельны (копируют всю тройку `x y z` в буфер обмена).
+- `/gc` — визуальная полоска заполнения памяти (10 сегментов, цвет по порогам).
+- `/list` — при наведении на имя показываются мир и пинг игрока.
+- `afk.kickAfterSeconds` наконец работает: AFK-игроки кикаются после N секунд AFK
+  (кроме `terracraft.core.afk.bypass`). Новый ключ локализации `afk.kicked`.
+- Новые ключи локализации: `storage.unavailable`, `help.*`, `gc.bar`, `getpos.copy.hover`, `list.hover`.
+- `Sql` — маленькая JDBC-обёртка (`update`/`queryOne`/`queryList`, только `PreparedStatement`).
 
 ### Changed
-- (пусто)
+- `StorageManager` переписан: `attach(jdbcUrl, user, password)` + `queryAsync`/`updateAsync`/`querySync`,
+  `close()` дожидается очереди записей (quit-сохранения не теряются при выключении).
+- `StateStore`, `StatsService`, `MailService`, `PlayerCacheService`, `CooldownManager` — на JDBC.
+  Инкремент статистики — переносимый `UPDATE` → `INSERT` → `UPDATE` (без `ON DUPLICATE KEY`).
+- `paper-plugin.yml`: зависимость MineSQL удалена; `storage` в `config.yml` расширена
+  (`type`, хост/порт/база/логин/пароль, `h2-file`, `pool-size`, `connection-timeout-seconds`).
+- `StartupBanner` и bStats-график `storage` показывают реальный бэкенд (H2/MariaDB/disabled).
 
 ### Fixed
-- (пусто)
+- `/hat`: `hat.returnOldHelmet: false` теперь реально уничтожает старый шлем (раньше только молчал).
+- `/weather lock sun`: фиксирует ясную погоду через `clearWeatherDuration` (раньше дождь возвращался сам).
+- `/mail send`: право `terracraft.core.mail.others` проверяется; ошибки хранилища показывают `storage.unavailable`
+  вместо `reload.failed`.
+- `/enderchest <игрок>`: инвентарь открывается в потоке смотрящего (Folia-safe).
+- `/compass`: скрытие BossBar и таймер окончания выполняются в потоке игрока (Folia-safe).
+- `/enchant`: зачарованные книги можно зачаровать без права `enchant.unsafe`.
+- `/itemlore list`: строки показываются как компоненты, а не сырые MiniMessage-теги.
+- Кулдауны `god` и `spawnmob` (были мёртвой настройкой), а также `fly`/`vanish` для целей `/fly <игрок>`,
+  `/vanish <игрок>` теперь учитываются.
+- `/time smooth`, `/burn`, `/ice`, `/near` читают лимиты/значения по умолчанию из конфига в рантайме — `/tc reload` работает.
+- `CooldownManager`: гонка фонового `preload` (устаревший результат после quit больше не блокирует загрузку).
+- Алиасы `extinguish` (`/ext`) и `kill` (`/suicide`) убраны — конфликтовали с ванильными командами.
+- `Cmd`: статика (`ROOTS`, ссылка на плагин) очищается при выключении (`Cmd.clear()`).
+- `build.gradle`: убраны предупреждения Groovy-синтаксиса (совместимость с Gradle 10).
+
+### Compatibility
+- **Paper 26.x / Folia 26.x**: `api-version` понижен до `26.1`, сборка идёт против `paper-api:26.1.2.build.74-stable`
+  (код также проверен компиляцией против `dev.folia:folia-api:26.1.2.build.8-stable`) — плагин грузится на 26.1, 26.2, 26.3.
+- **Folia-безопасность**: все сообщения/звуки/титры/диалоги игрокам отправляются через `EntityScheduler`
+  (`Tasks.forPlayer`), AFK-проверка каждого игрока — в его потоке, `AfkListener` чат-событие — в поток игрока;
+  `/tree` выполняет `place feature` через `RegionScheduler` и `execute in <измерение>` (корректный мир на Paper и Folia).
+- `Tasks.detectFolia()` — запасное определение по имени сервера, если внутренний класс Folia переименуют.
+- **JitPack**: `jitpack.yml` → `./gradlew publishToMavenLocal -x test`, `gradle.properties` (`-Xmx2g`);
+  проверить сборку из чистого клона: `./gradlew publishToMavenLocal -x test`.
 
 ---
 
@@ -37,7 +78,7 @@
 - **`TerraCoreAPI#gamemodeAsync(UUID)`** — асинхронное чтение сохранённого GameMode (память → БД).
 - **`ServerMetrics`** — общий кэш серверных метрик (TPS/память/чанки/сущности, TTL 5 c) для `/gc` и PAPI.
 - **`PlaceholderHookTest`** + `me.clip:placeholderapi` в тестовых зависимостях (41 тест в наборе).
-- `paper-plugin.yml`: описания для всех 83 прав, комментарий о причине `folia-supported: false`.
+- `paper-plugin.yml`: описания для всех 83 прав, `folia-supported: true`.
 - `StorageManager.attach(...)` как тестовая точка подключения SQLManager (H2 и т.п.).
 - **Java 25 в коде**: `import module java.base;` (JEP 511) в 39 файлах, unnamed variables `_`
   (JEP 456), `List.getFirst()` (SequencedCollection), `Files.writeString`, `Math.clamp`, `Locale.of`,

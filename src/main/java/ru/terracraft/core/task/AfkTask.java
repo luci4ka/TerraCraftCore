@@ -5,15 +5,28 @@ import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
 import ru.terracraft.core.TerraCorePlugin;
+import ru.terracraft.core.config.AdminToolsConfig;
+import ru.terracraft.core.lang.LangKey;
 import ru.terracraft.core.util.Tasks;
+
+import module java.base;
 
 /**
  * Раз в 30 секунд проверяет, кто «завис» без движения/чата, и помечает AFK.
+ *
+ * <p>Если в конфиге задан {@code afk.kickAfterSeconds > 0}, игроки, пробывшие
+ * в AFK дольше этого времени, кикаются (кроме имеющих {@code terracraft.core.afk.bypass}).
+ *
+ * <p><b>Folia:</b> таймер идёт в глобальном регионе, а проверка каждого игрока
+ * планируется в его региональном потоке ({@link Tasks#forPlayer}).
  */
 public class AfkTask {
 
     /** Период проверки (тики). */
     private static final long PERIOD_TICKS = 20L * 30;
+
+    /** Право-исключение: не помечать AFK автоматически и не кикать за AFK. */
+    public static final String PERM_BYPASS = "terracraft.core.afk.bypass";
 
     private final TerraCorePlugin plugin;
     private ScheduledTask task;
@@ -35,23 +48,40 @@ public class AfkTask {
     private void run() {
         if (!plugin.isEnabled()) return;
 
-        long timeoutMs = plugin.config().get().afk().timeoutSeconds() * 1000L;
+        AdminToolsConfig.Afk cfg = plugin.config().get().afk();
+        long timeoutMs = cfg.timeoutSeconds() * 1000L;
+        long kickMs = cfg.kickAfterSeconds() * 1000L;
         if (timeoutMs <= 0) return;
 
+        for (Player p : Bukkit.getOnlinePlayers()) {
+            // На Folia — в потоке игрока; на Paper — сразу в главном
+            Tasks.forPlayer(plugin, p, () -> checkPlayer(p, timeoutMs, kickMs));
+        }
+    }
+
+    private void checkPlayer(@NotNull Player p, long timeoutMs, long kickMs) {
+        if (!p.isOnline()) return;
+
+        UUID id = p.getUniqueId();
+        boolean bypass = p.hasPermission(PERM_BYPASS);
         long now = System.currentTimeMillis();
 
-        for (Player p : Bukkit.getOnlinePlayers()) {
-            if (plugin.afk().isAfk(p.getUniqueId())) continue;
-            if (p.hasPermission("terracraft.core.afk.bypass")) continue;
-
-            long last = plugin.afk().lastActivity(p.getUniqueId());
+        if (!plugin.afk().isAfk(id)) {
+            if (bypass) return;
+            long last = plugin.afk().lastActivity(id);
             if (last <= 0) {
                 plugin.afk().touch(p);   // первый раз — инициализируем
-                continue;
+                return;
             }
+            if (now - last < timeoutMs) return;
+            plugin.afk().set(p, true);
+        }
 
-            if (now - last >= timeoutMs) {
-                plugin.afk().set(p, true);
+        // Кик за слишком долгий AFK
+        if (kickMs > 0 && !bypass) {
+            long since = plugin.afk().afkSince(id);
+            if (since > 0 && now - since >= kickMs) {
+                p.kick(plugin.msg().component(p, LangKey.AFK_KICKED));
             }
         }
     }

@@ -102,7 +102,8 @@ public class CompassCommand {
 
             // durationSeconds = 0 → бесконечно (без endTask)
             if (cfg.durationSeconds() > 0) {
-                this.endTask = Tasks.later(plugin, cfg.durationSeconds() * 20L, () -> stop(player));
+                this.endTask = Tasks.later(plugin, cfg.durationSeconds() * 20L,
+                        () -> Tasks.forPlayer(plugin, player, () -> stop(player)));
             }
         }
 
@@ -111,9 +112,11 @@ public class CompassCommand {
             Tasks.cancel(endTask);
             updateTask = null;
             endTask = null;
-            if (bar != null) {
-                p.hideBossBar(bar);
-                bar = null;
+            BossBar toHide = bar;
+            bar = null;
+            if (toHide != null) {
+                // hideBossBar — в потоке игрока (Folia-safe)
+                Tasks.forPlayer(plugin, p, () -> p.hideBossBar(toHide));
             }
             sessions.remove(p.getUniqueId());
         }

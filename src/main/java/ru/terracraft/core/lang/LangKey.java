@@ -40,6 +40,7 @@ public enum LangKey {
     USAGE,
     RELOADED,
     RELOAD_FAILED,
+    STORAGE_UNAVAILABLE,
     INFO_HEADER,
     INFO_VERSION,
     INFO_SERVER,
@@ -48,6 +49,15 @@ public enum LangKey {
     AFK_DISABLED,
     AFK_OTHER_ENABLED,
     AFK_OTHER_DISABLED,
+    AFK_KICKED,
+
+    // ============ 1b. /terracore help ============
+    HELP_HEADER,
+    HELP_ENTRY,
+    HELP_HOVER,
+    HELP_DESC_RELOAD,
+    HELP_DESC_INFO,
+    HELP_DESC_LANG,
 
     // ============ 2. Мир (current / all) ============
     /** «текущий» — мир по умолчанию для /time, /weather. */
@@ -221,9 +231,11 @@ public enum LangKey {
 
     GC_MB,        // «МБ» / «MB»
     GC_PERCENT,   // «%» / «%»
+    GC_BAR,       // строка-полоска заполнения памяти
 
     GETPOS_SELF,
     GETPOS_OTHER,
+    GETPOS_COPY_HOVER,
     DEPTH_SELF,
     COMPASS_SELF,
 
@@ -294,6 +306,7 @@ public enum LangKey {
     LIST_HEADER,
     LIST_ENTRY,
     LIST_EMPTY,
+    LIST_HOVER,
 
     PING_SELF,
     PING_OTHER,

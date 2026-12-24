@@ -1,14 +1,12 @@
 package ru.terracraft.core.manager;
 
-import cc.carm.lib.easysql.api.SQLQuery;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import ru.terracraft.core.TerraCorePlugin;
 import ru.terracraft.core.config.CommandKey;
 import ru.terracraft.core.lang.LangKey;
-
-import java.sql.ResultSet;
+import ru.terracraft.core.storage.Sql;
 
 import module java.base;
 
@@ -18,7 +16,7 @@ import module java.base;
  * <p>Чтение — всегда из памяти (без запросов в БД из игрового потока).
  * Значения из БД подгружаются один раз в фоне при входе игрока
  * ({@link #preload(UUID)}) и при первом обращении. Запись — асинхронная,
- * на пуле EasySQL.
+ * на пуле виртуальных потоков хранилища.
  */
 public class CooldownManager {
 
@@ -27,8 +25,14 @@ public class CooldownManager {
     private final Map<UUID, Map<CommandKey, Long>> cooldowns = new ConcurrentHashMap<>();
     private final Map<UUID, Map<CommandKey, Long>> pending = new ConcurrentHashMap<>();
 
-    /** Игроки, для которых уже запускалась фоновая загрузка из БД. */
-    private final java.util.Set<UUID> preloaded = ConcurrentHashMap.newKeySet();
+    /** Игроки, чьи кулдауны уже загружены из БД (или БД недоступна). */
+    private final Set<UUID> preloaded = ConcurrentHashMap.newKeySet();
+    /**
+     * UUID → токен текущей фоновой загрузки. Токен защищает от двух гонок:
+     * дублирующих запросов (putIfAbsent) и устаревшего результата, который
+     * завершился уже после сброса состояния (clearMemoryOnly на quit).
+     */
+    private final Map<UUID, Object> preloadTokens = new ConcurrentHashMap<>();
 
     public CooldownManager(@NotNull TerraCorePlugin plugin) {
         this.plugin = plugin;
@@ -83,6 +87,7 @@ public class CooldownManager {
         cooldowns.remove(uuid);
         pending.remove(uuid);
         preloaded.remove(uuid);
+        preloadTokens.remove(uuid);
         deleteAsync(uuid);
     }
 
@@ -109,30 +114,31 @@ public class CooldownManager {
     /** Однократная фоновая загрузка кулдаунов игрока из БД. Вызывать на входе. */
     public void preload(@NotNull UUID uuid) {
         if (!plugin.storage().isAvailable()) return;
-        if (!preloaded.add(uuid)) return;
+        if (preloaded.contains(uuid)) return;
 
-        String table = plugin.storage().prefix() + "cooldowns";
+        Object token = new Object();
+        if (preloadTokens.putIfAbsent(uuid, token) != null) return;   // загрузка уже идёт
+
+        String sql = "SELECT command_key, expires_at FROM " + plugin.storage().prefix()
+                + "cooldowns WHERE uuid = ?";
         plugin.storage().<Map<CommandKey, Long>>queryAsync("Cooldown.preload",
-                new EnumMap<>(CommandKey.class), sql -> {
-                    Map<CommandKey, Long> loaded = new EnumMap<>(CommandKey.class);
-                    try (SQLQuery query = sql.createQuery()
-                            .inTable(table)
-                            .addCondition("uuid", uuid.toString())
-                            .build()
-                            .execute()) {
-                        ResultSet rs = query.getResultSet();
-                        long now = System.currentTimeMillis();
-                        while (rs.next()) {
-                            CommandKey k = parseKey(rs.getString("command_key"));
-                            long expires = rs.getLong("expires_at");
-                            if (k != null && expires > now) {
-                                loaded.put(k, expires);
+                        Map.of(), c -> {
+                            Map<CommandKey, Long> loaded = new EnumMap<>(CommandKey.class);
+                            long now = System.currentTimeMillis();
+                            for (var row : Sql.queryList(c, sql,
+                                    rs -> new Object[]{rs.getString(1), rs.getLong(2)},
+                                    uuid.toString())) {
+                                CommandKey k = parseKey((String) row[0]);
+                                long expires = (Long) row[1];
+                                if (k != null && expires > now) loaded.put(k, expires);
                             }
-                        }
-                    }
-                    return loaded;
-                })
-                .thenAccept(loaded -> {
+                            return loaded;
+                        })
+                .whenComplete((loaded, error) -> {
+                    // Состояние сброшено (quit) или загрузка перезапущена — результат устарел
+                    if (!preloadTokens.remove(uuid, token)) return;
+
+                    preloaded.add(uuid);   // помечаем только после реальной загрузки
                     if (loaded == null || loaded.isEmpty()) return;
                     Map<CommandKey, Long> mem = cooldowns.computeIfAbsent(
                             uuid, _ -> new ConcurrentHashMap<>());
@@ -158,33 +164,33 @@ public class CooldownManager {
     // ============ Запись (фон) ============
 
     private void saveAsync(@NotNull UUID uuid, @NotNull CommandKey key, long until) {
-        String table = plugin.storage().prefix() + "cooldowns";
-        String sql = "REPLACE INTO " + table + " (uuid, command_key, expires_at) VALUES (?, ?, ?)";
-        plugin.storage().updateAsync("Cooldown.save", s ->
-                s.executeSQL(sql, new Object[]{uuid.toString(), key.name(), until}));
+        String sql = "REPLACE INTO " + plugin.storage().prefix()
+                + "cooldowns (uuid, command_key, expires_at) VALUES (?, ?, ?)";
+        plugin.storage().updateAsync("Cooldown.save", c ->
+                Sql.update(c, sql, uuid.toString(), key.name(), until));
     }
 
     private void deleteAsync(@NotNull UUID uuid) {
-        String table = plugin.storage().prefix() + "cooldowns";
-        String sql = "DELETE FROM " + table + " WHERE uuid = ?";
-        plugin.storage().updateAsync("Cooldown.delete", s ->
-                s.executeSQL(sql, new Object[]{uuid.toString()}));
+        String sql = "DELETE FROM " + plugin.storage().prefix() + "cooldowns WHERE uuid = ?";
+        plugin.storage().updateAsync("Cooldown.delete", c ->
+                Sql.update(c, sql, uuid.toString()));
     }
 
     public void cleanupExpired() {
-        String table = plugin.storage().prefix() + "cooldowns";
-        String sql = "DELETE FROM " + table + " WHERE expires_at < ?";
-        plugin.storage().updateAsync("Cooldown.cleanup", s -> {
-            Integer deleted = s.executeSQL(sql, new Object[]{System.currentTimeMillis()});
-            if (deleted != null && deleted > 0) {
-                plugin.getLogger().info("Cooldown cleanup: removed " + deleted);
-            }
-        });
+        String sql = "DELETE FROM " + plugin.storage().prefix() + "cooldowns WHERE expires_at < ?";
+        plugin.storage().<Integer>queryAsync("Cooldown.cleanup", 0, c ->
+                        Sql.update(c, sql, System.currentTimeMillis()))
+                .thenAccept(deleted -> {
+                    if (deleted != null && deleted > 0) {
+                        plugin.getLogger().info("Cooldown cleanup: removed " + deleted);
+                    }
+                });
     }
 
     public void clearMemoryOnly(@NotNull UUID uuid) {
         cooldowns.remove(uuid);
         pending.remove(uuid);
         preloaded.remove(uuid);
+        preloadTokens.remove(uuid);
     }
 }

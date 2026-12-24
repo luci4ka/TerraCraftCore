@@ -23,7 +23,6 @@ public class ExtCommand {
 
     public void register() {
         new Cmd("ext")
-                .aliases("extinguish")
                 .permission(PERM_SELF)
                 .executesPlayer((player, args) -> {
                     if (player.getFireTicks() <= 0) {

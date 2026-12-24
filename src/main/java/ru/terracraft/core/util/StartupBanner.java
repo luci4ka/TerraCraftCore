@@ -53,16 +53,14 @@ public final class StartupBanner {
         // ==== Компоненты ====
         boolean commandsOk = plugin.hasCommands();
         boolean papi       = isPluginPresent("PlaceholderAPI");
-        boolean mineSql    = isPluginPresent("MineSQL");
 
-        boolean storageOk = mineSql
-                && plugin.storage() != null
+        boolean storageOk = plugin.storage() != null
                 && plugin.storage().isAvailable();
 
         String storageDetail;
-        if (!mineSql)         storageDetail = "MineSQL missing — disabled";
-        else if (!storageOk)  storageDetail = "MineSQL failed — check logs";
-        else                  storageDetail = "MineSQL (" + plugin.config().get().storage().tablePrefix() + ")";
+        if (!storageOk)       storageDetail = "not connected — check logs";
+        else                  storageDetail = plugin.storage().backendName()
+                + " (" + plugin.config().get().storage().tablePrefix() + ")";
         component("Storage", storageOk, storageDetail);
 
         boolean langOk = plugin.lang() != null && !plugin.lang().locales().isEmpty();

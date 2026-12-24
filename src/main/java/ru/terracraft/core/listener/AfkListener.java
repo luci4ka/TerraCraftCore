@@ -48,10 +48,10 @@ public class AfkListener implements Listener {
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onChat(@NotNull AsyncChatEvent e) {
-        // AsyncChatEvent — async. Переносим touch() в главный поток,
-        // чтобы callEvent(TerraAfkChangeEvent) не упал.
+        // AsyncChatEvent — async. Переносим touch() в поток игрока
+        // (Folia — его регион, Paper — главный поток), чтобы callEvent(TerraAfkChangeEvent) был безопасен.
         var player = e.getPlayer();
-        Tasks.sync(plugin, () -> {
+        Tasks.forPlayer(plugin, player, () -> {
             if (player.isOnline()) plugin.afk().touch(player);
         });
     }

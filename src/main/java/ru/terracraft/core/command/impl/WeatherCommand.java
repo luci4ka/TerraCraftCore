@@ -136,8 +136,16 @@ public class WeatherCommand {
                     }
                 }
                 if (lockWeather) {
-                    w.setWeatherDuration(Integer.MAX_VALUE);
-                    w.setThunderDuration(Integer.MAX_VALUE);
+                    if (type.equals("sun")) {
+                        // Ясная погода хранится в clearWeatherTime, а не в rainTime
+                        w.setClearWeatherDuration(Integer.MAX_VALUE);
+                        w.setWeatherDuration(0);
+                        w.setThunderDuration(0);
+                    } else {
+                        w.setClearWeatherDuration(0);
+                        w.setWeatherDuration(Integer.MAX_VALUE);
+                        w.setThunderDuration(Integer.MAX_VALUE);
+                    }
                 }
             }
         });

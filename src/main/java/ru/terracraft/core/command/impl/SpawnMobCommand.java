@@ -15,6 +15,7 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import ru.terracraft.core.TerraCorePlugin;
 import ru.terracraft.core.config.AdminToolsConfig;
+import ru.terracraft.core.config.CommandKey;
 import ru.terracraft.core.lang.LangKey;
 import ru.terracraft.core.command.core.Arg;
 import ru.terracraft.core.command.core.Cmd;
@@ -166,6 +167,8 @@ public class SpawnMobCommand {
     // ============ Спавн ============
 
     private void spawn(@NotNull Player player, @NotNull ParsedArgs p) {
+        if (!plugin.cooldowns().check(player, CommandKey.SPAWNMOB)) return;
+
         AdminToolsConfig.SpawnMob cfg = plugin.config().get().spawnMob();
         double spread = Math.max(0, cfg.spreadRadius());
 

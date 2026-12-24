@@ -60,6 +60,7 @@ public class FlyCommand {
                             plugin.msg().send(sender, LangKey.FLY_NOT_ALLOWED_WORLD);
                             return;
                         }
+                        if (!plugin.cooldowns().check(target, CommandKey.FLY)) return;
 
                         boolean nowOn = plugin.fly().toggle(target);
                         plugin.msg().send(sender,

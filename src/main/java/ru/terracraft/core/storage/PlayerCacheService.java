@@ -1,31 +1,33 @@
 package ru.terracraft.core.storage;
 
-import cc.carm.lib.easysql.api.SQLManager;
-import cc.carm.lib.easysql.api.SQLQuery;
 import org.bukkit.Location;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import ru.terracraft.core.TerraCorePlugin;
 
-import java.sql.ResultSet;
-
 import module java.base;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 
 /**
  * Кэш офлайн-игроков (seen / whois).
  *
  * <p>Записывается при входе/выходе, читается для офлайн-игроков.
  * Снимок данных игрока формируется <b>на главном потоке</b>,
- * запись в БД — асинхронно на пуле EasySQL.
+ * запись в БД — асинхронно на пуле хранилища.
  *
- * <p>Если MineSQL не загружен — методы тихо возвращают {@code null}
- * (graceful skip в тестах / без плагина).
+ * <p>Если хранилище недоступно — методы тихо возвращают {@code null}
+ * (graceful skip в тестах / без БД).
  */
 public class PlayerCacheService {
 
     /** Размер in-memory кэша последних снимков (LRU). */
     private static final int RECENT_CAPACITY = 256;
+
+    private static final String SELECT_DATA =
+            "SELECT uuid, name, first_join, last_seen, last_ip, last_world, "
+                    + "last_x, last_y, last_z, last_gamemode FROM ";
 
     private final TerraCorePlugin plugin;
 
@@ -71,23 +73,21 @@ public class PlayerCacheService {
 
         recent.put(snapshot.uuid(), snapshot);
 
-        String table = table();
-        String q = "REPLACE INTO " + table + " (uuid, name, first_join, last_seen, last_ip, last_world, last_x, last_y, last_z, last_gamemode) "
-                + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+        String q = "REPLACE INTO " + table()
+                + " (uuid, name, first_join, last_seen, last_ip, last_world, "
+                + "last_x, last_y, last_z, last_gamemode) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
 
-        plugin.storage().updateAsync("PlayerCache.record", sql ->
-                sql.executeSQL(q, new Object[]{
-                        snapshot.uuid().toString(),
-                        snapshot.name(),
-                        snapshot.firstJoin(),
-                        snapshot.lastSeen(),
-                        snapshot.lastIp(),
-                        snapshot.lastWorld(),
-                        snapshot.lastX(),
-                        snapshot.lastY(),
-                        snapshot.lastZ(),
-                        snapshot.lastGamemode()
-                }));
+        plugin.storage().updateAsync("PlayerCache.record", c -> Sql.update(c, q,
+                snapshot.uuid().toString(),
+                snapshot.name(),
+                snapshot.firstJoin(),
+                snapshot.lastSeen(),
+                snapshot.lastIp(),
+                snapshot.lastWorld(),
+                snapshot.lastX(),
+                snapshot.lastY(),
+                snapshot.lastZ(),
+                snapshot.lastGamemode()));
     }
 
     /**
@@ -98,83 +98,43 @@ public class PlayerCacheService {
         PlayerData cached = recent.get(uuid);
         if (cached != null) return cached;
 
-        SQLManager sql = plugin.storage().sqlReadyOrNull();
-        if (sql == null) return null;
-
-        String table = table();
-        try (SQLQuery query = sql.createQuery()
-                .inTable(table)
-                .addCondition("uuid", uuid.toString())
-                .build()
-                .execute()) {
-            ResultSet rs = query.getResultSet();
-            if (!rs.next()) return null;
-            PlayerData data = readData(rs);
-            recent.put(uuid, data);
-            return data;
-        } catch (Exception e) {
-            plugin.getLogger().warning("PlayerCache.get: " + e.getMessage());
-            return null;
-        }
+        String q = SELECT_DATA + table() + " WHERE uuid = ?";
+        PlayerData data = plugin.storage().querySync("PlayerCache.get", null, c ->
+                Sql.queryOne(c, q, this::readData, uuid.toString()));
+        if (data != null) recent.put(uuid, data);
+        return data;
     }
 
-    /** Асинхронное чтение: память → пул EasySQL. */
+    /** Асинхронное чтение: память → пул хранилища. */
     public @NotNull CompletableFuture<PlayerData> getAsync(@NotNull UUID uuid) {
         PlayerData cached = recent.get(uuid);
         if (cached != null) return CompletableFuture.completedFuture(cached);
 
-        String table = table();
-        return plugin.storage().queryAsync("PlayerCache.get", null, sql -> {
-            try (SQLQuery query = sql.createQuery()
-                    .inTable(table)
-                    .addCondition("uuid", uuid.toString())
-                    .build()
-                    .execute()) {
-                ResultSet rs = query.getResultSet();
-                return rs.next() ? readData(rs) : null;
-            }
-        }).thenApply(data -> {
-            if (data != null) recent.put(data.uuid(), data);
-            return data;
-        });
+        String q = SELECT_DATA + table() + " WHERE uuid = ?";
+        return plugin.storage().queryAsync("PlayerCache.get", null, c ->
+                        Sql.queryOne(c, q, this::readData, uuid.toString()))
+                .thenApply(data -> {
+                    if (data != null) recent.put(data.uuid(), data);
+                    return data;
+                });
     }
 
     /** Синхронный поиск UUID по имени (не из игрового потока). */
     public @Nullable UUID findUuidByName(@NotNull String name) {
-        SQLManager sql = plugin.storage().sqlReadyOrNull();
-        if (sql == null) return null;
-
-        String table = table();
-        try (SQLQuery query = sql.createQuery()
-                .inTable(table)
-                .addCondition("name", name)
-                .orderBy("last_seen", false)
-                .setLimit(1)
-                .build()
-                .execute()) {
-            ResultSet rs = query.getResultSet();
-            return rs.next() ? UUID.fromString(rs.getString("uuid")) : null;
-        } catch (Exception e) {
-            plugin.getLogger().warning("PlayerCache.find: " + e.getMessage());
-            return null;
-        }
+        String q = "SELECT uuid FROM " + table()
+                + " WHERE LOWER(name) = LOWER(?) ORDER BY last_seen DESC LIMIT 1";
+        String raw = plugin.storage().querySync("PlayerCache.find", null, c ->
+                Sql.queryOne(c, q, rs -> rs.getString(1), name));
+        return parseUuid(raw);
     }
 
     /** Асинхронный поиск UUID по имени. */
     public @NotNull CompletableFuture<UUID> findUuidByNameAsync(@NotNull String name) {
-        String table = table();
-        return plugin.storage().queryAsync("PlayerCache.find", null, sql -> {
-            try (SQLQuery query = sql.createQuery()
-                    .inTable(table)
-                    .addCondition("name", name)
-                    .orderBy("last_seen", false)
-                    .setLimit(1)
-                    .build()
-                    .execute()) {
-                ResultSet rs = query.getResultSet();
-                return rs.next() ? UUID.fromString(rs.getString("uuid")) : null;
-            }
-        });
+        String q = "SELECT uuid FROM " + table()
+                + " WHERE LOWER(name) = LOWER(?) ORDER BY last_seen DESC LIMIT 1";
+        return plugin.storage().<String>queryAsync("PlayerCache.find", null, c ->
+                        Sql.queryOne(c, q, rs -> rs.getString(1), name))
+                .thenApply(PlayerCacheService::parseUuid);
     }
 
     /** Асинхронный поиск: имя → последний снимок из кэша/БД. */
@@ -183,7 +143,16 @@ public class PlayerCacheService {
                 uuid == null ? CompletableFuture.completedFuture(null) : getAsync(uuid));
     }
 
-    private @NotNull PlayerData readData(@NotNull ResultSet rs) throws Exception {
+    private static @Nullable UUID parseUuid(@Nullable String raw) {
+        if (raw == null) return null;
+        try {
+            return UUID.fromString(raw);
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
+    }
+
+    private @NotNull PlayerData readData(@NotNull ResultSet rs) throws SQLException {
         return new PlayerData(
                 UUID.fromString(rs.getString("uuid")),
                 rs.getString("name"),

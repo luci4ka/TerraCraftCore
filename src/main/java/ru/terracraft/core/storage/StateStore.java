@@ -1,20 +1,19 @@
 package ru.terracraft.core.storage;
 
-import cc.carm.lib.easysql.api.SQLManager;
-import cc.carm.lib.easysql.api.SQLQuery;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import ru.terracraft.core.TerraCorePlugin;
 
-import java.sql.ResultSet;
-
 import module java.base;
+import java.sql.Connection;
+import java.sql.SQLException;
 
 /**
  * Хранилище состояний вида (uuid, key, value).
  *
  * <p>Чтение из игрового потока — только через {@link #getStringAsync}/{@link #getAsync};
  * запись всегда асинхронная ({@link #setString}/{@link #clear}).
+ * Синхронное чтение ({@link #get}/{@link #getString}) — для API и фоновых потоков.
  */
 public class StateStore {
 
@@ -36,40 +35,20 @@ public class StateStore {
      * контекста или из публичного API (не из игрового потока / команд).
      */
     public @Nullable String getString(@NotNull UUID uuid, @NotNull String key) {
-        SQLManager sql = plugin.storage().sqlReadyOrNull();
-        if (sql == null) return null;
-
         String table = table();
-        try (SQLQuery query = sql.createQuery()
-                .inTable(table)
-                .addCondition("uuid", uuid.toString())
-                .addCondition("state_key", key)
-                .build()
-                .execute()) {
-            ResultSet rs = query.getResultSet();
-            return rs.next() ? rs.getString("state_value") : null;
-        } catch (Exception e) {
-            plugin.getLogger().warning("StateStore.getString: " + e.getMessage());
-            return null;
-        }
+        String sql = "SELECT state_value FROM " + table + " WHERE uuid = ? AND state_key = ?";
+        return plugin.storage().querySync("StateStore.getString", null,
+                c -> readValue(c, sql, uuid, key));
     }
 
     // ============ Async ============
 
-    /** Асинхронно прочитать строковое состояние (пустая строка/null, если нет). */
+    /** Асинхронно прочитать строковое состояние (null, если нет). */
     public @NotNull CompletableFuture<String> getStringAsync(@NotNull UUID uuid, @NotNull String key) {
         String table = table();
-        return plugin.storage().queryAsync("StateStore.getString", null, sql -> {
-            try (SQLQuery query = sql.createQuery()
-                    .inTable(table)
-                    .addCondition("uuid", uuid.toString())
-                    .addCondition("state_key", key)
-                    .build()
-                    .execute()) {
-                ResultSet rs = query.getResultSet();
-                return rs.next() ? rs.getString("state_value") : null;
-            }
-        });
+        String sql = "SELECT state_value FROM " + table + " WHERE uuid = ? AND state_key = ?";
+        return plugin.storage().queryAsync("StateStore.getString", null,
+                c -> readValue(c, sql, uuid, key));
     }
 
     /** Асинхронно прочитать булево состояние. */
@@ -85,19 +64,23 @@ public class StateStore {
     }
 
     public void setString(@NotNull UUID uuid, @NotNull String key, @NotNull String value) {
-        String table = table();
-        String sql = "REPLACE INTO " + table
+        String sql = "REPLACE INTO " + table()
                 + " (uuid, state_key, state_value, updated_at) VALUES (?, ?, ?, ?)";
-        plugin.storage().updateAsync("StateStore.setString", s -> s.executeSQL(sql, new Object[]{
-                uuid.toString(), key, value, System.currentTimeMillis()
-        }));
+        plugin.storage().updateAsync("StateStore.setString", c ->
+                Sql.update(c, sql, uuid.toString(), key, value, System.currentTimeMillis()));
     }
 
     public void clear(@NotNull UUID uuid, @NotNull String key) {
-        String table = table();
-        String sql = "DELETE FROM " + table + " WHERE uuid = ? AND state_key = ?";
-        plugin.storage().updateAsync("StateStore.clear", s ->
-                s.executeSQL(sql, new Object[]{uuid.toString(), key}));
+        String sql = "DELETE FROM " + table() + " WHERE uuid = ? AND state_key = ?";
+        plugin.storage().updateAsync("StateStore.clear", c ->
+                Sql.update(c, sql, uuid.toString(), key));
+    }
+
+    private @Nullable String readValue(@NotNull Connection c,
+                                       @NotNull String sql,
+                                       @NotNull UUID uuid,
+                                       @NotNull String key) throws SQLException {
+        return Sql.queryOne(c, sql, rs -> rs.getString(1), uuid.toString(), key);
     }
 
     private @NotNull String table() {

@@ -9,6 +9,7 @@ import org.jetbrains.annotations.NotNull;
 import ru.terracraft.core.TerraCorePlugin;
 import ru.terracraft.core.command.impl.FlyCommand;
 import ru.terracraft.core.command.impl.GodCommand;
+import ru.terracraft.core.util.Tasks;
 
 import java.util.UUID;
 
@@ -50,18 +51,23 @@ public class PlayerQuitListener implements Listener {
         Player player = event.getPlayer();
         UUID id = player.getUniqueId();
 
-        // ==== Офлайн-кэш (seen/whois) — пишем в БД ====
-        plugin.playerCache().record(player);
+        // ==== Части, которым нужен доступ к сущности игрока (позиция, полёт) ====
+        // На Folia — в потоке игрока (если событие пришло из другого потока),
+        // на Paper — сразу в главном.
+        Tasks.forPlayerOrNow(plugin, player, () -> {
+            // Офлайн-кэш (seen/whois) — снимок состояния сейчас, запись в БД в фоне
+            plugin.playerCache().record(player);
 
-        // ==== Fly ====
-        if (plugin.fly().isFlying(id)) {
-            boolean keepFly = player.hasPermission(FlyCommand.PERM_SELF);
-            if (!keepFly) {
-                plugin.fly().disable(player);   // снимает и флаг в БД
-            } else {
-                plugin.fly().clearMemoryOnly(id);   // ← фикс: чистим память
+            // Fly
+            if (plugin.fly().isFlying(id)) {
+                boolean keepFly = player.hasPermission(FlyCommand.PERM_SELF);
+                if (!keepFly) {
+                    plugin.fly().disable(player);       // снимает и флаг в БД
+                } else {
+                    plugin.fly().clearMemoryOnly(id);   // чистим память, БД остаётся
+                }
             }
-        }
+        });
 
         // ==== God ====
         if (plugin.gods().isGod(player)) {

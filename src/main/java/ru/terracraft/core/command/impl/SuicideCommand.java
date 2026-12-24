@@ -12,7 +12,7 @@ import ru.terracraft.core.command.core.Cmd;
 /**
  * /suicide — убить себя.
  *
- * <p>Право: terracraft.core.suicide (default: true)
+ * <p>Право: terracraft.core.suicide (default: op)
  *
  * <p>Не срабатывает в креативе/спектаторе и в god-режиме:
  * урон там не проходит, поэтому сообщение «успех» было бы ложью.
@@ -29,7 +29,7 @@ public class SuicideCommand {
 
     public void register() {
         new Cmd("suicide")
-                .aliases("kill", "die")
+                .aliases("die")
                 .permission(PERM)
                 .executesPlayer((player, args) -> {
                     GameMode mode = player.getGameMode();

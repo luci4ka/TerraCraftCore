@@ -12,28 +12,27 @@ repositories {
     maven { url = 'https://repo.papermc.io/repository/maven-public/' }
     maven { url = 'https://repo.extendedclip.com/content/repositories/placeholderapi/' }
     maven { url = 'https://jitpack.io' }
-    maven { url = 'https://raw.githubusercontent.com/CarmJos/MineSQL/repo/' }
-    maven { url = 'https://repo.carm.cc/repository/maven-public/' }
-    maven { url = 'https://repo.codemc.org/repository/maven-public/' }
 }
 
 dependencies {
-    compileOnly 'io.papermc.paper:paper-api:26.2.build.135-stable'
+    compileOnly 'io.papermc.paper:paper-api:26.1.2.build.74-stable'
     compileOnly 'org.yaml:snakeyaml:2.2'
     compileOnly 'com.mojang:brigadier:1.3.10'
     compileOnly 'me.clip:placeholderapi:2.12.3'
-    compileOnly "cc.carm.plugin:minesql-api:1.4.2"
-    compileOnly 'cc.carm.lib:easysql-api:0.4.7'
 
     implementation 'de.exlll:configlib-yaml:4.8.1'
     implementation 'com.github.ez-plugins:mc-plugin-update-notifier:1.0.0'
     implementation 'org.bstats:bstats-bukkit:3.2.1'
+    implementation('com.zaxxer:HikariCP:6.3.0') {
+        // slf4j уже есть в Paper — не тащим в fat-jar
+        exclude group: 'org.slf4j', module: 'slf4j-api'
+    }
+    implementation 'org.mariadb.jdbc:mariadb-java-client:3.5.3'
+    implementation 'com.h2database:h2:2.3.232'
 
     testImplementation 'org.junit.jupiter:junit-jupiter:6.1.3'
     testImplementation 'org.mockbukkit.mockbukkit:mockbukkit-v26.2:4.117.0'
     testImplementation 'org.assertj:assertj-core:3.27.7'
-    testImplementation 'com.h2database:h2:2.3.232'
-    testImplementation 'cc.carm.lib:easysql-impl:0.4.7'
     testImplementation 'me.clip:placeholderapi:2.12.3'
     testImplementation 'io.papermc.paper:paper-api:26.2.build.135-stable'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
@@ -43,7 +42,7 @@ tasks.named('test') {
     useJUnitPlatform()
     testLogging {
         events 'PASSED', 'FAILED', 'SKIPPED'
-        exceptionFormat 'full'
+        exceptionFormat = 'full'
     }
 }
 
@@ -62,7 +61,7 @@ tasks.withType(JavaCompile).configureEach {
 processResources {
     def props = [version: version]
     inputs.properties props
-    filteringCharset 'UTF-8'
+    filteringCharset = 'UTF-8'
     filesMatching('paper-plugin.yml') {
         expand props
     }
@@ -76,11 +75,13 @@ shadowJar {
     relocate 'org.bstats',           'ru.terracraft.core.libs.bstats'
     relocate 'de.exlll.configlib',   'ru.terracraft.core.libs.configlib'
     relocate 'com.github.ezplugins', 'ru.terracraft.core.libs.updater'
+    relocate 'com.zaxxer.hikari',    'ru.terracraft.core.libs.hikari'
 
     exclude 'META-INF/maven/**'
     exclude 'META-INF/LICENSE*'
     exclude 'META-INF/NOTICE*'
     exclude 'module-info.class'
+    exclude 'org/slf4j/**'
 
     mergeServiceFiles()
 }

@@ -7,6 +7,7 @@ import org.jetbrains.annotations.NotNull;
 import ru.terracraft.core.TerraCorePlugin;
 import ru.terracraft.core.util.Tasks;
 import ru.terracraft.core.command.util.Args;
+import ru.terracraft.core.config.CommandKey;
 import ru.terracraft.core.lang.LangKey;
 import ru.terracraft.core.command.core.Cmd;
 
@@ -26,6 +27,8 @@ public class GodCommand {
                 .aliases("godmode", "invul")
                 .permission(PERM_SELF)
                 .executesPlayer((player, args) -> {
+                    if (!plugin.cooldowns().check(player, CommandKey.GOD)) return;
+
                     boolean nowOn = plugin.gods().toggle(player);
                     plugin.msg().actionBar(player,
                             nowOn ? LangKey.GOD_ENABLED_SELF : LangKey.GOD_DISABLED_SELF);
@@ -50,6 +53,7 @@ public class GodCommand {
                         return;
                     }
                     Tasks.forPlayer(plugin, target, () -> {
+                        if (!plugin.cooldowns().check(target, CommandKey.GOD)) return;
 
                         boolean nowOn = plugin.gods().toggle(target);
                         plugin.msg().send(sender,

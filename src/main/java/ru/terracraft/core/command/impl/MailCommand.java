@@ -76,6 +76,10 @@ public class MailCommand {
                         plugin.msg().send(player, LangKey.MAIL_SELF);
                         return;
                     }
+                    if (!player.hasPermission(PERM_OTHERS)) {
+                        plugin.msg().send(player, LangKey.NO_PERMISSION);
+                        return;
+                    }
                     if (message.isEmpty()) {
                         plugin.msg().send(player, LangKey.INVALID_ARGUMENT, "value", "message");
                         return;
@@ -94,7 +98,7 @@ public class MailCommand {
                     ).thenAccept(ok -> Tasks.sync(plugin, () -> {
                         if (!player.isOnline()) return;
                         if (!ok) {
-                            plugin.msg().send(player, LangKey.RELOAD_FAILED);
+                            plugin.msg().send(player, LangKey.STORAGE_UNAVAILABLE);
                             return;
                         }
 
@@ -165,7 +169,7 @@ public class MailCommand {
                             Tasks.sync(plugin, () -> {
                                 if (!player.isOnline()) return;
                                 if (deleted < 0) {
-                                    plugin.msg().send(player, LangKey.RELOAD_FAILED);
+                                    plugin.msg().send(player, LangKey.STORAGE_UNAVAILABLE);
                                     return;
                                 }
                                 plugin.msg().send(player, LangKey.MAIL_CLEARED, "value", deleted);

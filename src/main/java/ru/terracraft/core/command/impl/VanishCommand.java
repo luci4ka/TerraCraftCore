@@ -104,6 +104,7 @@ public class VanishCommand {
                         plugin.msg().send(sender, LangKey.VANISH_DISABLED_WORLD);
                         return;
                     }
+                    if (!plugin.cooldowns().check(target, CommandKey.VANISH)) return;
 
                     boolean nowHidden = plugin.vanish().toggle(target);
                     plugin.msg().send(sender,

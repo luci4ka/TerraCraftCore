@@ -1,4 +1,4 @@
 jdk:
   - openjdk25
 install:
-  - ./gradlew jar publishToMavenLocal -x test
+  - ./gradlew publishToMavenLocal -x test

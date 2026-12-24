@@ -1,7 +1,7 @@
 name: TerraCraftCore
 version: '${version}'
 main: ru.terracraft.core.TerraCorePlugin
-api-version: '26.2'
+api-version: '26.1'
 authors: [ luci ]
 description: Admin utilities for TerraCraft
 folia-supported: true
@@ -11,10 +11,6 @@ dependencies:
     PlaceholderAPI:
       load: BEFORE
       required: false
-      join-classpath: true
-    MineSQL:
-      load: BEFORE
-      required: true
       join-classpath: true
 
 permissions:

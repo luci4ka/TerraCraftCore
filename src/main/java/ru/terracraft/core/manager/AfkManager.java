@@ -29,6 +29,9 @@ public class AfkManager {
     /** UUID → последняя активность (ms). */
     private final Map<UUID, Long> lastActivity = new ConcurrentHashMap<>();
 
+    /** UUID → момент, когда игрок стал AFK (ms) — для afk.kickAfterSeconds. */
+    private final Map<UUID, Long> afkSince = new ConcurrentHashMap<>();
+
     public AfkManager(@NotNull TerraCorePlugin plugin) {
         this.plugin = plugin;
     }
@@ -49,11 +52,14 @@ public class AfkManager {
      */
     public void set(@NotNull Player player, boolean value) {
         UUID id = player.getUniqueId();
-        boolean changed = value ? afk.add(id) : afk.remove(id);
-        if (!changed) return;
 
-        // Возврат из AFK — сбрасываем таймер активности
-        if (!value) {
+        if (value) {
+            if (!afk.add(id)) return;
+            afkSince.put(id, System.currentTimeMillis());
+        } else {
+            if (!afk.remove(id)) return;
+            afkSince.remove(id);
+            // Возврат из AFK — сбрасываем таймер активности
             lastActivity.put(id, System.currentTimeMillis());
         }
 
@@ -69,6 +75,7 @@ public class AfkManager {
         UUID id = player.getUniqueId();
         lastActivity.put(id, System.currentTimeMillis());
         if (afk.remove(id)) {
+            afkSince.remove(id);
             Bukkit.getPluginManager().callEvent(new TerraAfkChangeEvent(player, false));
         }
     }
@@ -77,11 +84,17 @@ public class AfkManager {
         return lastActivity.getOrDefault(uuid, 0L);
     }
 
+    /** Момент перехода в AFK (ms) или 0, если игрок не AFK. */
+    public long afkSince(@NotNull UUID uuid) {
+        return afkSince.getOrDefault(uuid, 0L);
+    }
+
     // ============ Очистка ============
 
     /** Полная очистка (при выходе). */
     public void clear(@NotNull UUID uuid) {
         afk.remove(uuid);
         lastActivity.remove(uuid);
+        afkSince.remove(uuid);
     }
 }

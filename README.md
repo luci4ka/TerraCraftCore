@@ -2,12 +2,13 @@
 
 [![Build Status](https://github.com/luci4ka/TerraCraftCore/actions/workflows/release.yml/badge.svg)](https://github.com/luci4ka/TerraCraftCore/actions/workflows/release.yml)
 [![Java](https://img.shields.io/badge/Java-25-orange.svg)](https://openjdk.org/projects/jdk/25/)
-[![Paper](https://img.shields.io/badge/Paper-26.2-blue.svg)](https://papermc.io/)
+[![Paper](https://img.shields.io/badge/Paper-26.x-blue.svg)](https://papermc.io/)
+[![Folia](https://img.shields.io/badge/Folia-26.x-orange.svg)](https://papermc.io/software/folia)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![JitPack](https://img.shields.io/badge/JitPack-ready-brightgreen.svg)](https://jitpack.io/#luci4ka/TerraCraftCore)
 
 > **TerraCraftCore** — ядро админ-инструментов для Paper-сервера.
-> ~40 команд, публичный API, AFK-детект, локализация (RU/EN), гибкий конфиг, персистентность в MariaDB через MineSQL.
+> ~40 команд, публичный API, AFK-детект, локализация (RU/EN), гибкий конфиг, персистентность в MariaDB или встроенной H2 (чистый JDBC + HikariCP).
 
 ---
 
@@ -71,7 +72,7 @@
 - **`/gc`** — TPS, память, чанки, сущности, аптайм.
 - **`/whois`**, **`/seen`**, **`/near`**, **`/list`**, **`/ping`** (с цветовыми порогами).
 - **`/getpos`**, **`/depth`**.
-- **`/terracore reload`**, **`/terracore info`**, **`/terracore lang`**.
+- **`/terracore`** (справка), **`/terracore reload`**, **`/terracore info`**, **`/terracore lang`**.
 
 ### Архитектура
 
@@ -79,7 +80,7 @@
 - **AFK-детект** — автоматически по таймауту + вручную `/afk`.
 - **Статистика** — счётчик использований каждой команды.
 - **Офлайн-кэш** — `/seen` и `/whois` работают для офлайн-игроков.
-- **MariaDB через MineSQL** — единая схема, миграция без изменений.
+- **MariaDB или встроенная H2** — чистый JDBC + HikariCP, схема создаётся автоматически; `storage.type: none` отключает сохранение.
 - **Локализация** — RU/EN, каскад локалей, дописывание новых ключей, `/tc lang` для проверки.
 - **PlaceholderAPI** — 30+ плейсхолдеров.
 - **Публичный API** — `TerraCoreAPI` + `TerraCoreAdminAPI` через `ServicesManager`, события `Terra*ChangeEvent`.
@@ -92,9 +93,9 @@
 | Компонент          | Версия                                                                        |
 |--------------------|-------------------------------------------------------------------------------|
 | **Java**           | 25+ (module imports, virtual threads, pattern matching, `_`-переменные)      |
-| **Paper**          | 26.2+ (`api-version: '26.2'`; `RegistryAccess`, `MenuType.create(...)`, Dialog API, Data Components, регион-планировщики) |
-| **Folia**          | поддерживается (`folia-supported: true`, региональные планировщики)            |
-| **MineSQL**        | 1.4.2+ (обязательно)                                                          |
+| **Paper**          | 26.1+ (`api-version: '26.1'`; собирается против Paper API 26.1, работает на 26.1 / 26.2 / 26.3) |
+| **Folia**          | 26.x (`folia-supported: true`; компилируется и против `dev.folia:folia-api` 26.1, региональные планировщики) |
+| **БД**             | встроенная H2 (по умолчанию, ничего ставить не нужно) или MariaDB 10.4+       |
 | **PlaceholderAPI** | 2.12.3+ (опционально)                                                         |
 
 ---
@@ -103,16 +104,16 @@
 
 1. Скачайте `TerraCraftCore-x.y.z.jar` из [Releases](https://github.com/luci4ka/TerraCraftCore/releases).
 2. Положите в `plugins/`.
-3. Установите [MineSQL](https://github.com/CarmJos/MineSQL) и настройте источник `terracore` в `plugins/MineSQL/config.yml`:
+3. Хранилище настраивается в `config.yml` (секция `storage`). По умолчанию — встроенная H2,
+   внешние сервисы не нужны. Для MariaDB:
    ```yaml
-   sources:
-     terracore:
-       type: MARIADB
-       host: 127.0.0.1
-       port: 3306
-       database: terra_core
-       username: terra
-       password: change_me
+   storage:
+     type: mariadb
+     host: 127.0.0.1
+     port: 3306
+     database: terra_core
+     username: terra
+     password: change_me
    ```
 4. (Опционально) Установите [PlaceholderAPI](https://www.spigotmc.org/resources/placeholderapi.6245/).
 5. Запустите сервер — создастся:
@@ -239,7 +240,18 @@ give:
   max-amount: 6400
 
 storage:
+  type: h2                       # h2 | mariadb | none (отключить сохранение)
   table-prefix: tc_
+  pool-size: 8                   # размер пула HikariCP
+  connection-timeout-seconds: 10
+  # --- MariaDB (используется при type: mariadb) ---
+  host: localhost
+  port: 3306
+  database: terracore
+  username: terracore
+  password: ""
+  # --- H2 (используется при type: h2) ---
+  h2-file: data/terracore        # путь относительно plugins/TerraCraftCore/
 ```
 
 ---
@@ -316,6 +328,18 @@ CREATE TABLE tc_mail (
 ```
 
 Таблицы создаются автоматически при старте (`StorageManager.migrate()`).
+
+### Бэкенды
+
+| `storage.type` | Что использует | Когда выбирать |
+|----------------|----------------|----------------|
+| `h2` (по умолчанию) | Встроенная файловая H2 в MySQL-режиме (`plugins/TerraCraftCore/data/terracore.mv.db`) | Один сервер, не хочется поднимать БД |
+| `mariadb` | Внешний сервер MariaDB/MySQL через `jdbc:mariadb` | Несколько серверов / общая БД / бэкапы |
+| `none` | Не сохраняет ничего | Разово, отладка |
+
+Пул соединений — HikariCP (релоцирован в `ru.terracraft.core.libs.hikari`),
+драйверы `org.mariadb.jdbc` и `org.h2` уже внутри fat-jar — ставить их отдельно не нужно.
+Запросы выполняются на виртуальных потоках; схема — единая для H2 и MariaDB (H2 запускается с `MODE=MySQL`).
 
 ---
 
@@ -492,6 +516,7 @@ if (api != null && api.isAfk(player)) {
 
 | Команда             | Право                    | Описание                      |
 |---------------------|--------------------------|-------------------------------|
+| `/terracore` / `/terracore help` | `terracraft.core.use` | Справка с кликабельными подкомандами |
 | `/terracore reload` | `terracraft.core.reload` | Перечитать конфиг + языки     |
 | `/terracore info`   | `terracraft.core.info`   | Версия, сервер, авторы        |
 | `/terracore lang`   | `terracraft.core.lang`   | Список локалей + % заполнения |
@@ -647,12 +672,14 @@ cd TerraCraftCore
     - `ru.terracraft.core.libs.bstats`
     - `ru.terracraft.core.libs.configlib`
     - `ru.terracraft.core.libs.updater`
+    - `ru.terracraft.core.libs.hikari`
+- Драйверы БД без релокации: `org.h2` (H2), `org.mariadb.jdbc` (MariaDB Connector/J).
 
 **Тонкий JAR (`TerraCraftCore-1.1.0-api.jar`):**
 - Только ваш код (`ru.terracraft.core.*`, `ru.terracraft.api.*`).
 - **Нет** `bstats`, `configlib`, `updater` — только API.
 
-**Размер:** ~1 МБ.
+**Размер:** ~4.5 МБ (драйверы H2 и MariaDB внутри).
 
 ---
 
@@ -678,8 +705,9 @@ cd TerraCraftCore
 | `CoreManagersTest`      | God/Fly/Vanish/Gamemode/AFK, кулдауны в памяти, кэш почты              |
 | `PlaceholdersTest`      | Защита от MiniMessage-инъекций (`unparsed`-плейсхолдеры)               |
 | `PlaceholderHookTest`   | PAPI-плейсхолдеры (switch-диспетчер, кулдауны, `/gc`-ключи)            |
-| `StorageIntegrationTest`| H2 + EasySQL: миграция, состояния, кулдауны, почта, кэш, статистика    |
+| `StorageIntegrationTest`| H2 + JDBC/HikariCP: миграция, состояния, кулдауны, почта, кэш, статистика |
 | `NativeCommandsTest`    | Brigadier: права, алиасы, аргументы, слияние команд, player-only        |
+| `CommandFixesTest`      | Регрессии: `/hat`, `/weather lock sun`, `/enchant` книг, `/terracore` help, `/getpos`, `/gc`, `/list` |
 
 ---
 
@@ -716,7 +744,7 @@ ru.terracraft
   с фоновым `preload` (в игровом потоке запросов в БД нет).
 - **`StateStore`/`StatsService`/`PlayerCacheService`/`MailService`** — чтение `*Async`,
   запись через `StorageManager.queryAsync/updateAsync`.
-- **`StorageManager`** — пул **виртуальных потоков** (`Thread.ofVirtual()`), `try (SQLQuery q = ...)`.
+- **`StorageManager`** — пул **виртуальных потоков** (`Thread.ofVirtual()`) + HikariCP; SQL — через `Sql.update/queryOne/queryList` (PreparedStatement).
 
 ---
 
@@ -732,7 +760,8 @@ ru.terracraft
 - [MockBukkit](https://github.com/MockBukkit/MockBukkit) — за тесты без сервера.
 - [ConfigLib](https://github.com/Exlll/ConfigLib) — за YAML-конфиг из record.
 - [Adventure](https://docs.advntr.dev/) — за MiniMessage.
-- [MineSQL](https://github.com/CarmJos/MineSQL) — за удобную работу с БД.
+- [HikariCP](https://github.com/brettwooldridge/HikariCP) — пул соединений.
+- [H2](https://h2database.com/) и [MariaDB Connector/J](https://github.com/mariadb-corporation/mariadb-connector-j) — JDBC-драйверы.
 - [ez-plugins](https://github.com/ez-plugins/mc-plugin-update-notifier) — за проверку обновлений.
 
 ---
