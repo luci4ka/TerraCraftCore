@@ -21,7 +21,7 @@ dependencies {
     // Компилируемся против самой ранней стабильной 26.x (26.1.2),
     // чтобы один jar работал на 26.1, 26.2 и 26.3.
     compileOnly 'io.papermc.paper:paper-api:26.1.2.build.74-stable'
-    compileOnly 'org.yaml:snakeyaml:2.5'
+    compileOnly 'org.yaml:snakeyaml:2.7'
     compileOnly 'com.mojang:brigadier:1.3.10'
     compileOnly 'me.clip:placeholderapi:2.12.3'
 
