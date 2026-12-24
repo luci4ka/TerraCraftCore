@@ -485,7 +485,7 @@ repositories {
 }
 
 dependencies {
-    compileOnly 'com.github.luci4ka:TerraCraftCore:v1.1.0:api'
+    compileOnly 'com.github.luci4ka:TerraCraftCore:v1.2.0:api'
 }
 ```
 
@@ -654,8 +654,8 @@ cd TerraCraftCore
 ./gradlew clean test build
 
 # JAR появится в:
-# build/libs/TerraCraftCore-1.1.0.jar       ← толстый (для сервера)
-# build/libs/TerraCraftCore-1.1.0-api.jar   ← тонкий (для compileOnly)
+# build/libs/TerraCraftCore-1.2.0.jar       ← толстый (для сервера)
+# build/libs/TerraCraftCore-1.2.0-api.jar   ← тонкий (для compileOnly)
 ```
 
 ### Windows
@@ -666,7 +666,7 @@ cd TerraCraftCore
 
 ### Что внутри JAR
 
-**Толстый JAR (`TerraCraftCore-1.1.0.jar`):**
+**Толстый JAR (`TerraCraftCore-1.2.0.jar`):**
 - Ваш код (`ru.terracraft.core.*`, `ru.terracraft.api.*`).
 - Релоцированные зависимости:
     - `ru.terracraft.core.libs.bstats`
@@ -675,7 +675,7 @@ cd TerraCraftCore
     - `ru.terracraft.core.libs.hikari`
 - Драйверы БД без релокации: `org.h2` (H2), `org.mariadb.jdbc` (MariaDB Connector/J).
 
-**Тонкий JAR (`TerraCraftCore-1.1.0-api.jar`):**
+**Тонкий JAR (`TerraCraftCore-1.2.0-api.jar`):**
 - Только ваш код (`ru.terracraft.core.*`, `ru.terracraft.api.*`).
 - **Нет** `bstats`, `configlib`, `updater` — только API.
 

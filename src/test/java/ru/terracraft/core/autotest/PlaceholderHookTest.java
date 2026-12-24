@@ -116,11 +116,16 @@ class PlaceholderHookTest {
         assertTrue(plugin.cooldowns().tryAcquire(player, CommandKey.FEED));
         plugin.cooldowns().commit(player, CommandKey.FEED);
 
+        // Кулдаун /feed по умолчанию — 5 сек: remaining = ceil(left/1000) ∈ [1..6],
+        // raw = remaining - 1. Два вызова идут в разное время, поэтому допускаем
+        // расхождение в 1 на границе секунды.
         int remaining = Integer.parseInt(hook.onRequest(player, "cooldown_feed"));
-        assertTrue(remaining > 0, "после commit кулдаун должен быть активен");
+        assertTrue(remaining >= 1 && remaining <= 6, "remaining=" + remaining);
 
         int raw = Integer.parseInt(hook.onRequest(player, "cooldown_feed_raw"));
-        assertEquals(remaining - 1, raw);
+        assertTrue(raw >= 0 && raw <= 5, "raw=" + raw);
+        assertTrue(Math.abs((remaining - 1) - raw) <= 1,
+                "remaining=" + remaining + ", raw=" + raw);
 
         assertNull(hook.onRequest(player, "cooldown_unknown_command"));
         assertNull(hook.onRequest(null, "cooldown_feed"));

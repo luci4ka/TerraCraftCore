@@ -59,14 +59,17 @@ public class StatsService {
     /** Синхронное чтение (не из игрового потока). Для игрового — {@link #getUsesAsync}. */
     public long getUses(@NotNull UUID uuid, @NotNull String commandKey) {
         String sql = "SELECT uses FROM " + table() + " WHERE uuid = ? AND command_key = ?";
-        return plugin.storage().querySync("Stats.get", 0L, c ->
+        Long uses = plugin.storage().querySync("Stats.get", 0L, c ->
                 Sql.queryOne(c, sql, rs -> rs.getLong(1), uuid.toString(), commandKey));
+        // Записи может ещё не быть (инкремент в очереди) — queryOne вернёт null
+        return uses == null ? 0L : uses;
     }
 
     public @NotNull CompletableFuture<Long> getUsesAsync(@NotNull UUID uuid, @NotNull String commandKey) {
         String sql = "SELECT uses FROM " + table() + " WHERE uuid = ? AND command_key = ?";
-        return plugin.storage().queryAsync("Stats.get", 0L, c ->
-                Sql.queryOne(c, sql, rs -> rs.getLong(1), uuid.toString(), commandKey));
+        return plugin.storage().<Long>queryAsync("Stats.get", 0L, c ->
+                        Sql.queryOne(c, sql, rs -> rs.getLong(1), uuid.toString(), commandKey))
+                .thenApply(uses -> uses == null ? 0L : uses);
     }
 
     private @NotNull String table() {
